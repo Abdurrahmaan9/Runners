@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:runners_app/auth/auth.dart';
 import 'package:runners_app/config/app_config.dart';
 import 'package:runners_app/home/cubit/dispatch_cubit.dart';
+import 'package:runners_app/home/errand_notice.dart';
 import 'package:runners_app/home/view/admin_home.dart';
 import 'package:runners_app/home/view/settings_page.dart';
 import 'package:runners_app/l10n/l10n.dart';
@@ -26,6 +27,7 @@ import 'package:runners_app/theme/errand_logo.dart';
 import 'package:runners_app/theme/errand_widgets.dart';
 import 'package:runners_app/theme/glass.dart';
 import 'package:runners_app/theme/map_sheet.dart';
+import 'package:runners_app/tracking/cubit/tracking_cubit.dart';
 
 class HomePage extends StatelessWidget {
   const new({super.key});
@@ -70,6 +72,7 @@ class HomePage extends StatelessWidget {
               final cubit = DispatchCubit(
                 socket: PhoenixChannel(uri: config.socketUri(token)),
                 topic: 'task_dispatch:${user.id}',
+                userId: user.id,
               );
               unawaited(cubit.start());
               return cubit;
@@ -108,9 +111,39 @@ class HomeView extends StatelessWidget {
           );
     final token = context.read<AuthRepository>().token;
     if (token == null) return page;
-    return BlocListener<DispatchCubit, int>(
-      listener: (context, _) => context.read<TaskBoardCubit>().load(),
-      child: page,
+    return BlocListener<DispatchCubit, DispatchState>(
+      listenWhen: (previous, current) => current.tick != previous.tick,
+      listener: _onDispatch,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          page,
+          if (user.isRunner) _RunnerLive(userId: user.id),
+        ],
+      ),
+    );
+  }
+
+  void _onDispatch(BuildContext context, DispatchState state) {
+    unawaited(context.read<TaskBoardCubit>().load());
+    final notice = state.notice;
+    if (notice == null) return;
+    final message = noticeMessage(context.l10n, notice);
+    if (message == null) return;
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: Text(context.l10n.noticeTitle),
+          content: Text(message),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(context.l10n.noticeOk),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -589,6 +622,86 @@ class _RunnerHomeState extends State<_RunnerHome> {
           ],
       ],
     );
+  }
+}
+
+class _RunnerLive extends StatefulWidget {
+  const new({required this.userId});
+
+  final String userId;
+
+  @override
+  State<_RunnerLive> createState() => _RunnerLiveState();
+}
+
+class _RunnerLiveState extends State<_RunnerLive> {
+  TrackingCubit? _tracking;
+  String? _taskId;
+  var _tick = -1;
+
+  @override
+  void dispose() {
+    unawaited(_tracking?.close());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tick = context.select<DispatchCubit, int>(
+      (cubit) => cubit.state.tick,
+    );
+    if (tick != _tick) {
+      _tick = tick;
+      unawaited(_sync());
+    }
+    return const SizedBox.shrink();
+  }
+
+  Future<void> _sync() async {
+    try {
+      final tasks = await context.read<TaskRepository>().list();
+      if (!mounted) return;
+      RunnerTask? active;
+      for (final task in tasks) {
+        final mine =
+            task.runnerId == widget.userId &&
+            runnerStreamsLocation(task.status);
+        if (mine) {
+          active = task;
+          break;
+        }
+      }
+      await _hold(active);
+    } on Object {
+      // Keep the current stream if the task list cannot be refreshed.
+    }
+  }
+
+  Future<void> _hold(RunnerTask? task) async {
+    if (!mounted) return;
+    if (task == null) {
+      final tracking = _tracking;
+      _tracking = null;
+      _taskId = null;
+      await tracking?.close();
+      return;
+    }
+    if (task.id == _taskId) return;
+    final previous = _tracking;
+    final token = context.read<AuthRepository>().token;
+    final user = context.read<AuthCubit>().state.user;
+    if (token == null || user == null || !mounted) return;
+    final tracking = TrackingCubit(
+      socket: PhoenixChannel(uri: context.read<AppConfig>().socketUri(token)),
+      task: task,
+      user: user,
+      runners: context.read<RunnerRepository>(),
+      locations: const GeolocatorLocationSource(),
+    );
+    _tracking = tracking;
+    _taskId = task.id;
+    unawaited(tracking.start());
+    await previous?.close();
   }
 }
 

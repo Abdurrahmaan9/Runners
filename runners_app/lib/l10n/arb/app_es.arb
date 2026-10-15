@@ -128,6 +128,41 @@
     "emptyTasks": "Todavía no hay recados.",
     "accept": "Aceptar",
     "cancelErrand": "Cancelar recado",
+    "noticeTitle": "Actualización del recado",
+    "noticeOk": "OK",
+    "aRunner": "Un runner",
+    "noticeAccepted": "{runner} aceptó \"{title}\" y va en camino.",
+    "@noticeAccepted": {
+        "placeholders": {
+            "runner": {"type": "String"},
+            "title": {"type": "String"}
+        }
+    },
+    "noticeArrived": "{runner} llegó para \"{title}\".",
+    "@noticeArrived": {
+        "placeholders": {
+            "runner": {"type": "String"},
+            "title": {"type": "String"}
+        }
+    },
+    "noticeStarted": "\"{title}\" ha comenzado.",
+    "@noticeStarted": {
+        "placeholders": {
+            "title": {"type": "String"}
+        }
+    },
+    "noticeCompleted": "\"{title}\" está completo.",
+    "@noticeCompleted": {
+        "placeholders": {
+            "title": {"type": "String"}
+        }
+    },
+    "noticeCancelled": "\"{title}\" fue cancelado.",
+    "@noticeCancelled": {
+        "placeholders": {
+            "title": {"type": "String"}
+        }
+    },
     "editErrand": "Editar recado",
     "deleteErrand": "Eliminar recado",
     "markArrived": "Ya llegué",

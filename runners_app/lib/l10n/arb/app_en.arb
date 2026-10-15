@@ -128,6 +128,41 @@
     "emptyTasks": "No errands here yet.",
     "accept": "Accept",
     "cancelErrand": "Cancel errand",
+    "noticeTitle": "Errand update",
+    "noticeOk": "OK",
+    "aRunner": "A runner",
+    "noticeAccepted": "{runner} accepted \"{title}\" and is on the way.",
+    "@noticeAccepted": {
+        "placeholders": {
+            "runner": {"type": "String"},
+            "title": {"type": "String"}
+        }
+    },
+    "noticeArrived": "{runner} has arrived for \"{title}\".",
+    "@noticeArrived": {
+        "placeholders": {
+            "runner": {"type": "String"},
+            "title": {"type": "String"}
+        }
+    },
+    "noticeStarted": "\"{title}\" has started.",
+    "@noticeStarted": {
+        "placeholders": {
+            "title": {"type": "String"}
+        }
+    },
+    "noticeCompleted": "\"{title}\" is complete.",
+    "@noticeCompleted": {
+        "placeholders": {
+            "title": {"type": "String"}
+        }
+    },
+    "noticeCancelled": "\"{title}\" was cancelled.",
+    "@noticeCancelled": {
+        "placeholders": {
+            "title": {"type": "String"}
+        }
+    },
     "editErrand": "Edit errand",
     "deleteErrand": "Delete errand",
     "markArrived": "I've arrived",

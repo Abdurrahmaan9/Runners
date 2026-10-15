@@ -15,6 +15,7 @@ import 'package:runners_app/tasks/view/errand_map.dart';
 import 'package:runners_app/tasks/view/task_labels.dart';
 import 'package:runners_app/theme/app_theme.dart';
 import 'package:runners_app/theme/map_sheet.dart';
+import 'package:runners_app/tracking/cubit/tracking_cubit.dart';
 import 'package:runners_app/tracking/view/tracking_page.dart';
 
 class TaskDetailPage extends StatelessWidget {
@@ -44,7 +45,13 @@ class _TaskDetailView extends StatefulWidget {
 class _TaskDetailViewState extends State<_TaskDetailView> {
   bool? _showMap;
   GeoPoint? _here;
-  var _askedLocation = false;
+  Timer? _moveTimer;
+
+  @override
+  void dispose() {
+    _moveTimer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -91,6 +98,7 @@ class _TaskDetailViewState extends State<_TaskDetailView> {
               routes: guiding && _here != null
                   ? runnerRoutes(task, _here!)
                   : routesFromTasks([task]),
+              follow: guiding ? _here : null,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -170,15 +178,13 @@ class _TaskDetailViewState extends State<_TaskDetailView> {
                 if (isAssigned && advance != null)
                   Row(
                     children: [
-                      if (task.status == 'in_progress')
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => _openTracking(context, task),
-                            child: Text(l10n.navigate),
-                          ),
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () => _openTracking(context, task),
+                          child: Text(l10n.navigate),
                         ),
-                      if (task.status == 'in_progress')
-                        const SizedBox(width: 10),
+                      ),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: FilledButton(
                           style: FilledButton.styleFrom(
@@ -192,7 +198,9 @@ class _TaskDetailViewState extends State<_TaskDetailView> {
                       ),
                     ],
                   ),
-                if (task.status == 'in_progress' && isRequester && !isAssigned)
+                if (isRequester &&
+                    !isAssigned &&
+                    runnerStreamsLocation(task.status))
                   OutlinedButton(
                     onPressed: () => _openTracking(context, task),
                     child: Text(l10n.track),
@@ -242,9 +250,17 @@ class _TaskDetailViewState extends State<_TaskDetailView> {
   }
 
   void _watchRunner(bool guiding) {
-    if (!guiding || _askedLocation) return;
-    _askedLocation = true;
+    if (!guiding) {
+      _moveTimer?.cancel();
+      _moveTimer = null;
+      return;
+    }
+    if (_moveTimer != null) return;
     unawaited(_readLocation());
+    _moveTimer = Timer.periodic(
+      const Duration(seconds: 10),
+      (_) => unawaited(_readLocation()),
+    );
   }
 
   Future<void> _readLocation() async {

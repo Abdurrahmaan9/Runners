@@ -2,8 +2,9 @@ defmodule RunnersWeb.TaskTrackingChannel do
   @moduledoc """
   Topic `task_tracking:<task_id>`.
 
-  While a task is `in_progress`, the assigned runner pushes `location` events.
-  The requester, who is joined to the same topic, receives `runner_location`.
+  While the assigned runner is on the way (`assigned`, `runner_arrived`, or
+  `in_progress`), they push `location` events. Everyone else on the topic
+  receives `runner_location`.
   """
 
   use RunnersWeb, :channel
@@ -36,7 +37,7 @@ defmodule RunnersWeb.TaskTrackingChannel do
     with {:ok, task} <- Tasks.fetch_task(socket.assigns.task_id),
          :ok <- ensure_streaming_runner(task, user),
          {:ok, %{lat: lat, lng: lng}} <-
-           Geospatial.record_location(user, payload["lat"], payload["lng"]) do
+           Geospatial.record_location(user, payload["lat"], payload["lng"], require_online: false) do
       broadcast_from!(socket, "runner_location", %{
         task_id: task.id,
         runner_id: user.id,
@@ -56,7 +57,7 @@ defmodule RunnersWeb.TaskTrackingChannel do
         reply_error(
           socket,
           "INVALID_TRANSITION",
-          "Location streaming is only available while the task is in progress"
+          "Location streaming is available while the runner is on the way"
         )
 
       {:error, :runner_offline} ->
@@ -72,7 +73,9 @@ defmodule RunnersWeb.TaskTrackingChannel do
   defp participant?(_task, %{role: :admin}), do: true
   defp participant?(_task, _user), do: false
 
-  defp ensure_streaming_runner(%Task{status: :in_progress, runner_id: id}, %{id: id}), do: :ok
+  defp ensure_streaming_runner(%Task{status: status, runner_id: id}, %{id: id})
+       when status in [:assigned, :runner_arrived, :in_progress],
+       do: :ok
 
   defp ensure_streaming_runner(%Task{runner_id: id}, %{id: id}), do: {:error, :invalid_status}
 

@@ -11,6 +11,12 @@ import 'package:runners_app/runner/data/runner_repository.dart';
 
 enum TrackingPhase { connecting, live, failed }
 
+bool runnerStreamsLocation(String status) {
+  return status == 'assigned' ||
+      status == 'runner_arrived' ||
+      status == 'in_progress';
+}
+
 class TrackingState extends Equatable {
   const new({
     required this.camera,
@@ -70,7 +76,7 @@ class TrackingCubit extends Cubit<TrackingState> {
   GeoPoint get dropoff => _task.dropoffLocation;
 
   bool get _shouldStream =>
-      _task.status == 'in_progress' && _task.runnerId == _user.id;
+      _task.runnerId == _user.id && runnerStreamsLocation(_task.status);
 
   Future<void> start() async {
     try {
@@ -114,7 +120,11 @@ class TrackingCubit extends Cubit<TrackingState> {
   Future<void> _pushLocation() async {
     try {
       final point = await _locations.current();
-      await _runners.publishLocation(point);
+      try {
+        await _runners.publishLocation(point);
+      } on Object {
+        // The errand channel still carries the point while they are on the way.
+      }
       _socket.push('location', point.toJson());
       if (isClosed) return;
       emit(

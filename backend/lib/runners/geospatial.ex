@@ -56,10 +56,14 @@ defmodule Runners.Geospatial do
   when the ping is accepted. `persisted` is true when this ping was also written
   to PostGIS.
   """
-  def record_location(%User{role: :runner} = user, lat, lng) do
+  def record_location(user, lat, lng, opts \\ [])
+
+  def record_location(%User{role: :runner} = user, lat, lng, opts) do
+    require_online = Keyword.get(opts, :require_online, true)
+
     with {:ok, point} <- Point.parse(%{lat: lat, lng: lng}),
          %RunnerProfile{} = profile <- profile_for(user),
-         :ok <- ensure_online(profile),
+         :ok <- maybe_online(profile, require_online),
          :ok <- cache_ping(user.id, point) do
       {lng, lat} = point.coordinates
 
@@ -81,13 +85,16 @@ defmodule Runners.Geospatial do
     end
   end
 
-  def record_location(%User{}, _lat, _lng), do: {:error, :forbidden}
+  def record_location(%User{}, _lat, _lng, _opts), do: {:error, :forbidden}
 
   def sync_interval_seconds do
     Application.get_env(:runners, :location_sync_interval_seconds, 30)
   end
 
   defp profile_for(%User{id: id}), do: Repo.get_by(RunnerProfile, user_id: id)
+
+  defp maybe_online(_profile, false), do: :ok
+  defp maybe_online(profile, true), do: ensure_online(profile)
 
   defp ensure_online(%RunnerProfile{is_online: true}), do: :ok
   defp ensure_online(%RunnerProfile{}), do: {:error, :runner_offline}
