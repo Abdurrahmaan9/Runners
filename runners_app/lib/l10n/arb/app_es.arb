@@ -141,6 +141,8 @@
     "storePickup": "Recogida en tienda",
     "delivery": "Entrega",
     "homeChore": "Tarea del hogar",
+    "houseAddress": "Dirección de la casa",
+    "placeHouse": "Toca el mapa para marcar la casa",
     "pickupAddress": "Dirección de recogida",
     "dropoffAddress": "Dirección de entrega",
     "estimatedCost": "Costo estimado",

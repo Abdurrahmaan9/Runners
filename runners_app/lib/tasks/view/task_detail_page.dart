@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:runners_app/auth/auth.dart';
 import 'package:runners_app/l10n/l10n.dart';
 import 'package:runners_app/models/app_user.dart';
+import 'package:runners_app/models/geo_point.dart';
 import 'package:runners_app/models/runner_task.dart';
+import 'package:runners_app/runner/data/location_source.dart';
 import 'package:runners_app/tasks/cubit/task_detail_cubit.dart';
 import 'package:runners_app/tasks/data/task_repository.dart';
 import 'package:runners_app/tasks/view/create_task_page.dart';
@@ -39,6 +43,8 @@ class _TaskDetailView extends StatefulWidget {
 
 class _TaskDetailViewState extends State<_TaskDetailView> {
   bool? _showMap;
+  GeoPoint? _here;
+  var _askedLocation = false;
 
   @override
   Widget build(BuildContext context) {
@@ -61,6 +67,8 @@ class _TaskDetailViewState extends State<_TaskDetailView> {
         final finding = isRequester && task.status == 'posted';
         final showMap = _showMap ?? _mapFor(user, task);
         final runner = task.runner?.fullName;
+        final guiding = isAssigned && !task.isTerminal;
+        _watchRunner(guiding);
 
         return Scaffold(
           appBar: AppBar(
@@ -75,8 +83,14 @@ class _TaskDetailViewState extends State<_TaskDetailView> {
           body: _body(
             showMap: showMap,
             map: ErrandMap(
-              stops: stopsFromTask(task),
-              routes: routesFromTasks([task]),
+              stops: stopsFromTask(
+                task,
+                runner: guiding ? _here : null,
+                runnerTitle: l10n.runner,
+              ),
+              routes: guiding && _here != null
+                  ? runnerRoutes(task, _here!)
+                  : routesFromTasks([task]),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -120,8 +134,12 @@ class _TaskDetailViewState extends State<_TaskDetailView> {
                   Text(task.description),
                 ],
                 const SizedBox(height: 16),
-                _Fact(label: l10n.pickupAddress, value: task.pickupAddress),
-                _Fact(label: l10n.dropoffAddress, value: task.dropoffAddress),
+                if (task.taskType == 'home_chore')
+                  _Fact(label: l10n.houseAddress, value: task.pickupAddress)
+                else ...[
+                  _Fact(label: l10n.pickupAddress, value: task.pickupAddress),
+                  _Fact(label: l10n.dropoffAddress, value: task.dropoffAddress),
+                ],
                 _Fact(
                   label: l10n.estimatedCost,
                   value: 'K ${task.estimatedCost}',
@@ -221,6 +239,22 @@ class _TaskDetailViewState extends State<_TaskDetailView> {
       );
     }
     return MapSheet(map: map, child: child);
+  }
+
+  void _watchRunner(bool guiding) {
+    if (!guiding || _askedLocation) return;
+    _askedLocation = true;
+    unawaited(_readLocation());
+  }
+
+  Future<void> _readLocation() async {
+    try {
+      final point = await const GeolocatorLocationSource().current();
+      if (!mounted) return;
+      setState(() => _here = point);
+    } on Object {
+      // The pickup-to-dropoff road still shows without a runner fix.
+    }
   }
 
   String _advanceLabel(AppLocalizations l10n, String advance) {

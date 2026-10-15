@@ -42,12 +42,13 @@ List<ErrandStop> stopsFromTask(
         kind: ErrandStopKind.pickup,
         title: task.pickupAddress,
       ),
-    ErrandStop(
-      id: '${task.id}-dropoff',
-      point: task.dropoffLocation,
-      kind: ErrandStopKind.dropoff,
-      title: task.dropoffAddress,
-    ),
+    if (pickup != task.dropoffLocation)
+      ErrandStop(
+        id: '${task.id}-dropoff',
+        point: task.dropoffLocation,
+        kind: ErrandStopKind.dropoff,
+        title: task.dropoffAddress,
+      ),
     if (runner != null)
       ErrandStop(
         id: '${task.id}-runner',
@@ -65,8 +66,23 @@ List<ErrandStop> stopsFromTasks(List<RunnerTask> tasks) {
 List<List<GeoPoint>> routesFromTasks(List<RunnerTask> tasks) {
   return [
     for (final task in tasks)
-      if (task.pickupLocation != null)
+      if (task.pickupLocation != null &&
+          task.pickupLocation != task.dropoffLocation)
         [task.pickupLocation!, task.dropoffLocation],
+  ];
+}
+
+List<List<GeoPoint>> runnerRoutes(RunnerTask task, GeoPoint here) {
+  final pickup = task.pickupLocation;
+  if (pickup == null || pickup == task.dropoffLocation) {
+    final house = pickup ?? task.dropoffLocation;
+    return [
+      [here, house],
+    ];
+  }
+  return [
+    [pickup, task.dropoffLocation],
+    [here, pickup],
   ];
 }
 
@@ -169,7 +185,9 @@ class _ErrandMapState extends State<ErrandMap> {
                 if (route.length >= 2 && _leg(route).length >= 2)
                   Polyline(
                     points: [for (final point in _leg(route)) _latLng(point)],
-                    color: AppTheme.teal,
+                    color: _startsAtRunner(route)
+                        ? _color(ErrandStopKind.runner)
+                        : AppTheme.teal,
                     strokeWidth: 5,
                     borderStrokeWidth: 2,
                     borderColor: AppTheme.white,
@@ -224,6 +242,13 @@ class _ErrandMapState extends State<ErrandMap> {
 
   List<GeoPoint> _leg(List<GeoPoint> route) {
     return _roads[_legKey(route.first, route.last)] ?? const [];
+  }
+
+  bool _startsAtRunner(List<GeoPoint> route) {
+    final start = route.first;
+    return widget.stops.any(
+      (stop) => stop.kind == ErrandStopKind.runner && stop.point == start,
+    );
   }
 
   void _fit() {

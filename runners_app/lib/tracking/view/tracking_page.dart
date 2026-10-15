@@ -68,10 +68,9 @@ class _TrackingView extends StatelessWidget {
                     runner: runner,
                     runnerTitle: l10n.runner,
                   ),
-                  routes: [
-                    ...routesFromTasks([task]),
-                    if (runner != null) [runner, task.dropoffLocation],
-                  ],
+                  routes: runner == null
+                      ? routesFromTasks([task])
+                      : runnerRoutes(task, runner),
                   follow: runner,
                   padding: EdgeInsets.only(
                     top: MediaQuery.paddingOf(context).top + 64,

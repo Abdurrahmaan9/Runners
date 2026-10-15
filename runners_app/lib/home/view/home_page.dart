@@ -410,31 +410,22 @@ class _RunnerHomeState extends State<_RunnerHome> {
                   ),
                 ],
                 const SizedBox(height: 18),
-                Text(
-                  l10n.pickupAddress,
-                  style: const TextStyle(color: Color(0xFFFFE7D6)),
-                ),
-                Text(
-                  task.pickupAddress,
-                  style: const TextStyle(
-                    color: AppTheme.white,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 18,
+                if (task.taskType == 'home_chore')
+                  _OfferPlace(
+                    label: l10n.houseAddress,
+                    value: task.pickupAddress,
+                  )
+                else ...[
+                  _OfferPlace(
+                    label: l10n.pickupAddress,
+                    value: task.pickupAddress,
                   ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  l10n.dropoffAddress,
-                  style: const TextStyle(color: Color(0xFFFFE7D6)),
-                ),
-                Text(
-                  task.dropoffAddress,
-                  style: const TextStyle(
-                    color: AppTheme.white,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 18,
+                  const SizedBox(height: 10),
+                  _OfferPlace(
+                    label: l10n.dropoffAddress,
+                    value: task.dropoffAddress,
                   ),
-                ),
+                ],
                 const SizedBox(height: 22),
                 Text(
                   l10n.estimatedCost,
@@ -596,6 +587,31 @@ class _RunnerHomeState extends State<_RunnerHome> {
             ErrandCard(task: task, onTap: () => widget.onOpen(task)),
             const SizedBox(height: 10),
           ],
+      ],
+    );
+  }
+}
+
+class _OfferPlace extends StatelessWidget {
+  const new({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(color: Color(0xFFFFE7D6))),
+        Text(
+          value,
+          style: const TextStyle(
+            color: AppTheme.white,
+            fontWeight: FontWeight.w800,
+            fontSize: 18,
+          ),
+        ),
       ],
     );
   }

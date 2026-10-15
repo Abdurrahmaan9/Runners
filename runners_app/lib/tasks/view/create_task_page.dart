@@ -49,6 +49,8 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
 
   bool get _editing => widget.task != null;
 
+  bool get _house => _taskType == 'home_chore';
+
   @override
   void initState() {
     super.initState();
@@ -159,7 +161,10 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
                   label: Text(taskTypeLabel(l10n, type)),
                   selected: _taskType == type,
                   selectedColor: AppTheme.teal.withValues(alpha: 0.15),
-                  onSelected: (_) => setState(() => _taskType = type),
+                  onSelected: (_) => setState(() {
+                    _taskType = type;
+                    if (type == 'home_chore') _placing = _Pin.pickup;
+                  }),
                 ),
             ],
           ),
@@ -227,17 +232,25 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
           ),
         ),
         const SizedBox(height: 12),
-        _Place(
-          label: l10n.pickupAddress,
-          value: _pickupAddress.text,
-          color: AppTheme.teal,
-        ),
-        const SizedBox(height: 8),
-        _Place(
-          label: l10n.dropoffAddress,
-          value: _dropoffAddress.text,
-          color: AppTheme.copper,
-        ),
+        if (_house)
+          _Place(
+            label: l10n.houseAddress,
+            value: _pickupAddress.text,
+            color: AppTheme.teal,
+          )
+        else ...[
+          _Place(
+            label: l10n.pickupAddress,
+            value: _pickupAddress.text,
+            color: AppTheme.teal,
+          ),
+          const SizedBox(height: 8),
+          _Place(
+            label: l10n.dropoffAddress,
+            value: _dropoffAddress.text,
+            color: AppTheme.copper,
+          ),
+        ],
         const SizedBox(height: 18),
         Row(
           children: [
@@ -288,18 +301,20 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
     }
     if (_step == 1) {
       if (_pickup == null) {
-        setState(() => _error = l10n.placePickup);
+        setState(() => _error = _house ? l10n.placeHouse : l10n.placePickup);
         return;
       }
-      if (_dropoff == null) {
+      if (!_house && _dropoff == null) {
         setState(() => _error = l10n.placeDropoff);
         return;
       }
       if (_pickupAddress.text.trim().length < 3) {
-        setState(() => _error = l10n.pickupAddress);
+        setState(
+          () => _error = _house ? l10n.houseAddress : l10n.pickupAddress,
+        );
         return;
       }
-      if (_dropoffAddress.text.trim().length < 3) {
+      if (!_house && _dropoffAddress.text.trim().length < 3) {
         setState(() => _error = l10n.dropoffAddress);
         return;
       }
@@ -365,27 +380,31 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
                 ),
               const SizedBox(height: 8),
               Text(
-                placingPickup ? l10n.placePickup : l10n.placeDropoff,
+                _house
+                    ? l10n.placeHouse
+                    : (placingPickup ? l10n.placePickup : l10n.placeDropoff),
                 style: TextStyle(color: context.colors.muted),
               ),
               const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                children: [
-                  ChoiceChip(
-                    label: Text(l10n.pickupPin),
-                    selected: placingPickup,
-                    selectedColor: AppTheme.teal.withValues(alpha: 0.18),
-                    onSelected: (_) => setState(() => _placing = _Pin.pickup),
-                  ),
-                  ChoiceChip(
-                    label: Text(l10n.dropoffPin),
-                    selected: !placingPickup,
-                    selectedColor: AppTheme.copper.withValues(alpha: 0.18),
-                    onSelected: (_) => setState(() => _placing = _Pin.dropoff),
-                  ),
-                ],
-              ),
+              if (!_house)
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    ChoiceChip(
+                      label: Text(l10n.pickupPin),
+                      selected: placingPickup,
+                      selectedColor: AppTheme.teal.withValues(alpha: 0.18),
+                      onSelected: (_) => setState(() => _placing = _Pin.pickup),
+                    ),
+                    ChoiceChip(
+                      label: Text(l10n.dropoffPin),
+                      selected: !placingPickup,
+                      selectedColor: AppTheme.copper.withValues(alpha: 0.18),
+                      onSelected: (_) =>
+                          setState(() => _placing = _Pin.dropoff),
+                    ),
+                  ],
+                ),
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton(
@@ -393,11 +412,13 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
                   child: Text(l10n.useMyLocation),
                 ),
               ),
-              FieldCaption(l10n.pickupAddress),
+              FieldCaption(_house ? l10n.houseAddress : l10n.pickupAddress),
               TextField(controller: _pickupAddress),
-              const SizedBox(height: 12),
-              FieldCaption(l10n.dropoffAddress),
-              TextField(controller: _dropoffAddress),
+              if (!_house) ...[
+                const SizedBox(height: 12),
+                FieldCaption(l10n.dropoffAddress),
+                TextField(controller: _dropoffAddress),
+              ],
               const SizedBox(height: 12),
               FieldCaption(l10n.estimatedCost),
               TextField(
@@ -422,9 +443,9 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
           id: 'pickup',
           point: pickup,
           kind: ErrandStopKind.pickup,
-          title: l10n.pickupAddress,
+          title: _house ? l10n.houseAddress : l10n.pickupAddress,
         ),
-      if (dropoff != null)
+      if (!_house && dropoff != null)
         ErrandStop(
           id: 'dropoff',
           point: dropoff,
@@ -435,6 +456,7 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
   }
 
   List<List<GeoPoint>> _route() {
+    if (_house) return const [];
     final pickup = _pickup;
     final dropoff = _dropoff;
     if (pickup == null || dropoff == null) return const [];
@@ -479,7 +501,9 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
   }
 
   void _choose(PlaceHit hit) {
-    final field = _placing == _Pin.pickup ? _pickupAddress : _dropoffAddress;
+    final field = _house || _placing == _Pin.pickup
+        ? _pickupAddress
+        : _dropoffAddress;
     setState(() {
       _place(hit.point, moveCamera: true);
       field.text = hit.name;
@@ -502,9 +526,9 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
   }
 
   void _place(GeoPoint point, {required bool moveCamera}) {
-    if (_placing == _Pin.pickup) {
+    if (_house || _placing == _Pin.pickup) {
       _pickup = point;
-      if (_dropoff == null) _placing = _Pin.dropoff;
+      if (!_house && _dropoff == null) _placing = _Pin.dropoff;
     } else {
       _dropoff = point;
     }
@@ -541,12 +565,16 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
 
   Future<void> _submit() async {
     final pickup = _pickup;
-    final dropoff = _dropoff;
+    final dropoff = _house ? pickup : _dropoff;
     if (pickup == null ||
         dropoff == null ||
         !pickup.isValid ||
         !dropoff.isValid) {
-      setState(() => _error = context.l10n.placePickup);
+      setState(
+        () => _error = _house
+            ? context.l10n.placeHouse
+            : context.l10n.placePickup,
+      );
       return;
     }
 
@@ -560,7 +588,7 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
         description: _description.text,
         taskType: _taskType,
         pickupAddress: _pickupAddress.text,
-        dropoffAddress: _dropoffAddress.text,
+        dropoffAddress: _house ? _pickupAddress.text : _dropoffAddress.text,
         estimatedCost: _cost.text,
         pickup: pickup,
         dropoff: dropoff,

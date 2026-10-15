@@ -141,6 +141,8 @@
     "storePickup": "Store pickup",
     "delivery": "Delivery",
     "homeChore": "Home chore",
+    "houseAddress": "House address",
+    "placeHouse": "Tap the map to set the house",
     "pickupAddress": "Pickup address",
     "dropoffAddress": "Dropoff address",
     "estimatedCost": "Estimated cost",

@@ -60,9 +60,13 @@ class ErrandCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 8),
-          Text('${l10n.pickupAddress}: ${task.pickupAddress}'),
-          const SizedBox(height: 2),
-          Text('${l10n.dropoffAddress}: ${task.dropoffAddress}'),
+          if (task.taskType == 'home_chore')
+            Text('${l10n.houseAddress}: ${task.pickupAddress}')
+          else ...[
+            Text('${l10n.pickupAddress}: ${task.pickupAddress}'),
+            const SizedBox(height: 2),
+            Text('${l10n.dropoffAddress}: ${task.dropoffAddress}'),
+          ],
           const SizedBox(height: 8),
           Text(
             'K ${task.estimatedCost}',
