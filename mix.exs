@@ -50,8 +50,6 @@ defmodule Runners.MixProject do
       {:bandit, "~> 1.5"},
       {:guardian, "~> 2.3"},
       {:bcrypt_elixir, "~> 3.2"},
-      {:geo, "~> 4.0"},
-      {:geo_postgis, "~> 3.7"},
       {:redix, "~> 1.5"}
     ]
   end

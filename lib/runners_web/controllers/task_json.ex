@@ -25,9 +25,9 @@ defmodule RunnersWeb.TaskJSON do
       task_type: task.task_type,
       status: task.status,
       pickup_address: task.pickup_address,
-      pickup_location: Point.to_map(task.pickup_location),
+      pickup_location: Point.from_coords(task.pickup_lat, task.pickup_lng),
       dropoff_address: task.dropoff_address,
-      dropoff_location: Point.to_map(task.dropoff_location),
+      dropoff_location: Point.from_coords(task.dropoff_lat, task.dropoff_lng),
       estimated_cost: format_cost(task.estimated_cost),
       inserted_at: task.inserted_at,
       updated_at: task.updated_at

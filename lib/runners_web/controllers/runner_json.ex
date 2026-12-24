@@ -23,7 +23,7 @@ defmodule RunnersWeb.RunnerJSON do
       user_id: profile.user_id,
       full_name: profile.user.full_name,
       is_online: profile.is_online,
-      current_location: Point.to_map(profile.current_location),
+      current_location: Point.from_coords(profile.current_lat, profile.current_lng),
       last_location_update: profile.last_location_update
     }
   end

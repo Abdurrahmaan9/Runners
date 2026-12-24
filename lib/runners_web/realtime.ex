@@ -46,7 +46,13 @@ defmodule RunnersWeb.Realtime do
       []
   end
 
-  defp origin(%{pickup_location: %Geo.Point{coordinates: {lng, lat}}}), do: {lat, lng}
-  defp origin(%{dropoff_location: %Geo.Point{coordinates: {lng, lat}}}), do: {lat, lng}
+  defp origin(%{pickup_lat: lat, pickup_lng: lng})
+       when is_number(lat) and is_number(lng),
+       do: {lat, lng}
+
+  defp origin(%{dropoff_lat: lat, dropoff_lng: lng})
+       when is_number(lat) and is_number(lng),
+       do: {lat, lng}
+
   defp origin(_task), do: nil
 end

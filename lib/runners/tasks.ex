@@ -212,13 +212,41 @@ defmodule Runners.Tasks do
     Enum.reduce_while(keys, {:ok, attrs}, fn key, {:ok, attrs} ->
       if Map.has_key?(attrs, key) do
         case Point.parse(Map.get(attrs, key)) do
-          {:ok, point} -> {:cont, {:ok, Map.put(attrs, key, point)}}
+          {:ok, point} -> {:cont, {:ok, put_coordinate_fields(attrs, key, point)}}
           {:error, reason} -> {:halt, {:error, reason}}
         end
       else
         {:cont, {:ok, attrs}}
       end
     end)
+  end
+
+  defp put_coordinate_fields(attrs, "pickup_location", nil) do
+    attrs
+    |> Map.delete("pickup_location")
+    |> Map.put("pickup_lat", nil)
+    |> Map.put("pickup_lng", nil)
+  end
+
+  defp put_coordinate_fields(attrs, "pickup_location", point) do
+    attrs
+    |> Map.delete("pickup_location")
+    |> Map.put("pickup_lat", point.lat)
+    |> Map.put("pickup_lng", point.lng)
+  end
+
+  defp put_coordinate_fields(attrs, "dropoff_location", nil) do
+    attrs
+    |> Map.delete("dropoff_location")
+    |> Map.put("dropoff_lat", nil)
+    |> Map.put("dropoff_lng", nil)
+  end
+
+  defp put_coordinate_fields(attrs, "dropoff_location", point) do
+    attrs
+    |> Map.delete("dropoff_location")
+    |> Map.put("dropoff_lat", point.lat)
+    |> Map.put("dropoff_lng", point.lng)
   end
 
   defp stringify_keys(attrs) when is_map(attrs) do

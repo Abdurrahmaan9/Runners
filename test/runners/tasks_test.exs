@@ -12,7 +12,9 @@ defmodule Runners.TasksTest do
     assert task.status == :posted
     assert task.requester_id == requester.id
     assert task.runner_id == nil
-    assert %{lat: -15.43, lng: 28.35} == Runners.Geospatial.Point.to_map(task.dropoff_location)
+
+    assert %{lat: -15.43, lng: 28.35} ==
+             Runners.Geospatial.Point.from_coords(task.dropoff_lat, task.dropoff_lng)
 
     assert {:ok, own} = Tasks.create_task(runner, task_attrs(%{"title" => "Runner errand"}))
     assert own.requester_id == runner.id

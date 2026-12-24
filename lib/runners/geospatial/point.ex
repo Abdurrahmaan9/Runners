@@ -1,12 +1,13 @@
 defmodule Runners.Geospatial.Point do
   @moduledoc """
-  Converts API coordinates into a WGS84 `Geo.Point`.
+  Converts API coordinates into a latitude and longitude map.
 
-  GeoJSON and PostGIS use `{longitude, latitude}` order. The HTTP API uses
-  `lat` and `lng` so clients do not have to remember that order.
+  The HTTP API uses `lat` and `lng`. Storage keeps those two numbers in
+  ordinary PostgreSQL columns.
   """
 
-  @type parse_result :: {:ok, Geo.Point.t() | nil} | {:error, :invalid_coordinates}
+  @type coordinates :: %{lat: float(), lng: float()}
+  @type parse_result :: {:ok, coordinates() | nil} | {:error, :invalid_coordinates}
 
   @doc """
   Accepts `%{"lat" => ..., "lng" => ...}`, atom-key maps, or `nil`.
@@ -24,12 +25,19 @@ defmodule Runners.Geospatial.Point do
 
   def parse(_other), do: {:error, :invalid_coordinates}
 
-  @spec to_map(Geo.Point.t() | nil) :: %{lat: number(), lng: number()} | nil
+  @spec to_map(coordinates() | nil) :: coordinates() | nil
   def to_map(nil), do: nil
 
-  def to_map(%Geo.Point{coordinates: {lng, lat}}) do
+  def to_map(%{lat: lat, lng: lng}) when is_number(lat) and is_number(lng) do
     %{lat: lat, lng: lng}
   end
+
+  @spec from_coords(number() | nil, number() | nil) :: coordinates() | nil
+  def from_coords(lat, lng) when is_number(lat) and is_number(lng) do
+    %{lat: lat, lng: lng}
+  end
+
+  def from_coords(_lat, _lng), do: nil
 
   @spec valid?(number(), number()) :: boolean()
   def valid?(lat, lng) when is_number(lat) and is_number(lng) do
@@ -55,7 +63,7 @@ defmodule Runners.Geospatial.Point do
     with {:ok, lat} <- cast_number(lat),
          {:ok, lng} <- cast_number(lng),
          true <- valid?(lat, lng) do
-      {:ok, %Geo.Point{coordinates: {lng, lat}, srid: 4326}}
+      {:ok, %{lat: lat, lng: lng}}
     else
       _ -> {:error, :invalid_coordinates}
     end

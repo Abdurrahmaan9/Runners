@@ -3,10 +3,9 @@ defmodule Runners.Geospatial.PointTest do
 
   alias Runners.Geospatial.Point
 
-  test "builds a WGS84 point with longitude first" do
+  test "builds a coordinate map from API values" do
     assert {:ok, point} = Point.parse(%{"lat" => "-15.4167", "lng" => "28.2833"})
-    assert point.coordinates == {28.2833, -15.4167}
-    assert point.srid == 4326
+    assert point == %{lat: -15.4167, lng: 28.2833}
     assert Point.to_map(point) == %{lat: -15.4167, lng: 28.2833}
   end
 

@@ -1,7 +1,7 @@
 defmodule Runners.Repo.Migrations.CreateTasks do
   use Ecto.Migration
 
-  def up do
+  def change do
     create table(:tasks, primary_key: false) do
       add :id, :uuid, primary_key: true
 
@@ -14,33 +14,15 @@ defmodule Runners.Repo.Migrations.CreateTasks do
       add :task_type, :string, null: false
       add :status, :string, null: false, default: "posted"
       add :pickup_address, :string, null: false
+      add :pickup_lat, :float
+      add :pickup_lng, :float
       add :dropoff_address, :string, null: false
+      add :dropoff_lat, :float, null: false
+      add :dropoff_lng, :float, null: false
       add :estimated_cost, :decimal, precision: 12, scale: 2, null: false
 
       timestamps(type: :utc_datetime)
     end
-
-    execute """
-    ALTER TABLE tasks
-    ADD COLUMN pickup_location geography(Point, 4326)
-    """
-
-    execute """
-    ALTER TABLE tasks
-    ADD COLUMN dropoff_location geography(Point, 4326) NOT NULL
-    """
-
-    execute """
-    CREATE INDEX tasks_pickup_location_index
-    ON tasks
-    USING GIST (pickup_location)
-    """
-
-    execute """
-    CREATE INDEX tasks_dropoff_location_index
-    ON tasks
-    USING GIST (dropoff_location)
-    """
 
     create index(:tasks, [:requester_id])
     create index(:tasks, [:runner_id])
@@ -54,9 +36,5 @@ defmodule Runners.Repo.Migrations.CreateTasks do
              check:
                "status IN ('posted', 'assigned', 'runner_arrived', 'in_progress', 'completed', 'cancelled')"
            )
-  end
-
-  def down do
-    drop table(:tasks)
   end
 end

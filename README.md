@@ -11,20 +11,19 @@ The Flutter client lives in the sibling folder `../runners_app`. This repository
 Requirements:
 
 - Elixir 1.20 / Erlang OTP 29 (already pinned in `.tool-versions`)
-- PostgreSQL with the PostGIS extension
+- PostgreSQL
 - Redis or Valkey on `localhost:6379`
 
-The API connects as `postgres` / `postgres` on `localhost:5432`. If PostGIS is not installed yet, install it and migrate:
+The API connects as `postgres` / `postgres` on `localhost:5432`. Locations are stored as latitude and longitude, so a plain PostgreSQL database is enough.
 
 ```bash
-sudo dnf install postgis
 mix setup
 mix phx.server
 ```
 
 The API listens on `http://localhost:4000`. `mix setup` migrates `runners_dev` and seeds three users.
 
-If you would rather not install PostGIS on the system database, start the bundled PostGIS container and point the app at port 5433:
+If you would rather use the bundled PostgreSQL container, start it and point the app at port 5433:
 
 ```bash
 docker compose up -d
@@ -80,7 +79,7 @@ Validation errors add a `details` object keyed by field.
 
 Runners list their assigned tasks by default. `GET /api/tasks?status=posted` is the open board. Creating a task broadcasts `task_posted` to online runners within 5 km of the pickup point (or the dropoff point when pickup coordinates are absent).
 
-Location pings are written to Redis immediately (`runner:location:<user_id>`, 120 second TTL). PostGIS is updated on the first ping and then every 30 seconds, so nearby search stays current without a database write on every GPS tick.
+Location pings are written to Redis immediately (`runner:location:<user_id>`, 120 second TTL). Latitude and longitude are updated on the first ping and then every 30 seconds, so nearby search stays current without a database write on every GPS tick.
 
 ### Channels
 
@@ -122,7 +121,7 @@ Gigalixir keeps its own deploy history. Do not pull that remote into `main`. If 
 git push --force-with-lease gigalixir main
 ```
 
-The app needs `SECRET_KEY_BASE`, `GUARDIAN_SECRET_KEY`, `PHX_HOST`, and `DATABASE_URL`. `REDIS_URL` is optional. Location columns use PostGIS, and Gigalixir only allows that extension on a standard-tier database.
+The app needs `SECRET_KEY_BASE`, `GUARDIAN_SECRET_KEY`, `PHX_HOST`, and `DATABASE_URL`. `REDIS_URL` is optional. Nearby search uses latitude and longitude, so the free Gigalixir database can run these migrations.
 
 ## Tests
 

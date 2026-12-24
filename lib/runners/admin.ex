@@ -194,20 +194,22 @@ defmodule Runners.Admin do
   defp heatmap_cells do
     points =
       from task in Task,
-        where: task.status != :cancelled and not is_nil(task.dropoff_location),
+        where:
+          task.status != :cancelled and not is_nil(task.dropoff_lat) and
+            not is_nil(task.dropoff_lng),
         select: %{
           row:
             fragment(
-              "width_bucket(ST_Y(CAST(? AS geometry)), ?, ?, ?)",
-              task.dropoff_location,
+              "width_bucket(?, ?, ?, ?)",
+              task.dropoff_lat,
               ^@south,
               ^@north,
               ^@rows
             ),
           col:
             fragment(
-              "width_bucket(ST_X(CAST(? AS geometry)), ?, ?, ?)",
-              task.dropoff_location,
+              "width_bucket(?, ?, ?, ?)",
+              task.dropoff_lng,
               ^@west,
               ^@east,
               ^@cols

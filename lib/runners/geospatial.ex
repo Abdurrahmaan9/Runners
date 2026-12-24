@@ -2,13 +2,12 @@ defmodule Runners.Geospatial do
   @moduledoc """
   Nearby-runner search and high-frequency location ingestion.
 
-  GPS pings are written to Redis on every call. `runner_profiles.current_location`
-  is updated on the first ping and again after the configured sync interval so
-  PostGIS matching does not write on every 10 second update.
+  GPS pings are written to Redis on every call. Runner coordinates are
+  updated on the first ping and again after the configured sync interval so
+  nearby search does not write on every 10 second update.
   """
 
   import Ecto.Query, warn: false
-  import Geo.PostGIS
 
   alias Runners.Accounts.RunnerProfile
   alias Runners.Accounts.User
@@ -18,11 +17,12 @@ defmodule Runners.Geospatial do
   require Logger
 
   @redis_ttl_seconds 120
+  @earth_radius_meters 6_371_000
 
   @doc """
   Lists online runners within `radius_in_meters` of a WGS84 coordinate.
 
-  `ST_DWithin` is evaluated on `geography`, so the radius is in meters.
+  Distance uses the haversine formula on stored latitude and longitude.
   """
   def list_nearby_runners(lat, lng, radius_in_meters)
       when is_number(lat) and is_number(lng) and is_number(radius_in_meters) do
@@ -34,16 +34,37 @@ defmodule Runners.Geospatial do
       raise ArgumentError, "radius_in_meters must be greater than zero"
     end
 
-    point = %Geo.Point{coordinates: {lng * 1.0, lat * 1.0}, srid: 4326}
+    lat = lat * 1.0
+    lng = lng * 1.0
+    radius_in_meters = radius_in_meters * 1.0
 
     RunnerProfile
     |> join(:inner, [profile], user in assoc(profile, :user))
     |> where([profile, _user], profile.is_online == true)
-    |> where([profile, _user], not is_nil(profile.current_location))
+    |> where(
+      [profile, _user],
+      not is_nil(profile.current_lat) and not is_nil(profile.current_lng)
+    )
     |> where([_profile, user], user.role == :runner)
     |> where(
       [profile, _user],
-      st_dwithin_in_meters(profile.current_location, ^point, ^radius_in_meters)
+      fragment(
+        """
+        (? * 2 * asin(sqrt(least(1.0,
+          power(sin(radians(? - ?) / 2), 2) +
+          cos(radians(?)) * cos(radians(?)) *
+          power(sin(radians(? - ?) / 2), 2)
+        )))) <= ?
+        """,
+        ^@earth_radius_meters,
+        profile.current_lat,
+        ^lat,
+        ^lat,
+        profile.current_lat,
+        profile.current_lng,
+        ^lng,
+        ^radius_in_meters
+      )
     )
     |> preload([_profile, user], user: user)
     |> Repo.all()
@@ -54,7 +75,7 @@ defmodule Runners.Geospatial do
 
   Returns `{:ok, %{profile: profile, persisted: persisted, lat: lat, lng: lng}}`
   when the ping is accepted. `persisted` is true when this ping was also written
-  to PostGIS.
+  to PostgreSQL.
   """
   def record_location(user, lat, lng, opts \\ [])
 
@@ -65,18 +86,28 @@ defmodule Runners.Geospatial do
          %RunnerProfile{} = profile <- profile_for(user),
          :ok <- maybe_online(profile, require_online),
          :ok <- cache_ping(user.id, point) do
-      {lng, lat} = point.coordinates
-
       if sync_due?(profile) do
         case persist_location(profile, point) do
           {:ok, profile} ->
-            {:ok, %{profile: profile, persisted: true, lat: lat, lng: lng}}
+            {:ok,
+             %{
+               profile: profile,
+               persisted: true,
+               lat: point.lat,
+               lng: point.lng
+             }}
 
           {:error, reason} ->
             {:error, reason}
         end
       else
-        {:ok, %{profile: profile, persisted: false, lat: lat, lng: lng}}
+        {:ok,
+         %{
+           profile: profile,
+           persisted: false,
+           lat: point.lat,
+           lng: point.lng
+         }}
       end
     else
       nil -> {:error, :runner_profile_not_found}
@@ -109,11 +140,15 @@ defmodule Runners.Geospatial do
     now = DateTime.utc_now() |> DateTime.truncate(:second)
 
     profile
-    |> RunnerProfile.changeset(%{current_location: point, last_location_update: now})
+    |> RunnerProfile.changeset(%{
+      current_lat: point.lat,
+      current_lng: point.lng,
+      last_location_update: now
+    })
     |> Repo.update()
   end
 
-  defp cache_ping(user_id, %Geo.Point{coordinates: {lng, lat}}) do
+  defp cache_ping(user_id, %{lat: lat, lng: lng}) do
     if is_nil(Process.whereis(Runners.Redis)) do
       :ok
     else

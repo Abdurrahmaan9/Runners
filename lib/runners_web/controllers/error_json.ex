@@ -47,10 +47,32 @@ defmodule RunnersWeb.ErrorJSON do
   end
 
   defp field_errors(changeset) do
-    Ecto.Changeset.traverse_errors(changeset, fn {message, opts} ->
+    changeset
+    |> Ecto.Changeset.traverse_errors(fn {message, opts} ->
       Regex.replace(~r"%{(\w+)}", message, fn _, key ->
         opts |> Keyword.get(String.to_existing_atom(key), key) |> to_string()
       end)
     end)
+    |> remap_location_errors()
+  end
+
+  defp remap_location_errors(errors) do
+    errors
+    |> move_location_error(:pickup_lat, :pickup_location)
+    |> move_location_error(:pickup_lng, :pickup_location)
+    |> move_location_error(:dropoff_lat, :dropoff_location)
+    |> move_location_error(:dropoff_lng, :dropoff_location)
+    |> move_location_error(:current_lat, :current_location)
+    |> move_location_error(:current_lng, :current_location)
+  end
+
+  defp move_location_error(errors, from, to) do
+    case Map.pop(errors, from) do
+      {nil, errors} ->
+        errors
+
+      {messages, errors} ->
+        Map.update(errors, to, messages, &Enum.uniq(&1 ++ messages))
+    end
   end
 end

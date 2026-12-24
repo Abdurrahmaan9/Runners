@@ -20,9 +20,11 @@ defmodule Runners.Tasks.Task do
     field :task_type, Ecto.Enum, values: @task_types
     field :status, Ecto.Enum, values: Runners.Tasks.Status.statuses(), default: :posted
     field :pickup_address, :string
-    field :pickup_location, Geo.PostGIS.Geometry
+    field :pickup_lat, :float
+    field :pickup_lng, :float
     field :dropoff_address, :string
-    field :dropoff_location, Geo.PostGIS.Geometry
+    field :dropoff_lat, :float
+    field :dropoff_lng, :float
     field :estimated_cost, :decimal
 
     belongs_to :requester, User
@@ -40,9 +42,11 @@ defmodule Runners.Tasks.Task do
       :description,
       :task_type,
       :pickup_address,
-      :pickup_location,
+      :pickup_lat,
+      :pickup_lng,
       :dropoff_address,
-      :dropoff_location,
+      :dropoff_lat,
+      :dropoff_lng,
       :estimated_cost
     ])
     |> validate_required([
@@ -51,7 +55,8 @@ defmodule Runners.Tasks.Task do
       :task_type,
       :pickup_address,
       :dropoff_address,
-      :dropoff_location,
+      :dropoff_lat,
+      :dropoff_lng,
       :estimated_cost
     ])
     |> update_change(:title, &trim/1)

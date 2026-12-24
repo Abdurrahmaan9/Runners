@@ -15,14 +15,10 @@ config :runners,
   location_sync_interval_seconds: 30,
   cors_origins: :any
 
-config :runners, Runners.Repo, types: Runners.PostgresTypes
-
 config :runners, Runners.Auth.Guardian,
   issuer: "runners",
   secret_key: "dev-only-change-before-any-real-deployment-runners-phase-1",
   ttl: {7, :days}
-
-config :geo_postgis, json_library: Jason
 
 # Configure the endpoint
 config :runners, RunnersWeb.Endpoint,
