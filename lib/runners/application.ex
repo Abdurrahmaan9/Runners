@@ -10,6 +10,7 @@ defmodule Runners.Application do
     children = [
       RunnersWeb.Telemetry,
       Runners.Repo,
+      {Ecto.Migrator, repos: Application.fetch_env!(:runners, :ecto_repos)},
       {DNSCluster, query: Application.get_env(:runners, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Runners.PubSub}
     ]
