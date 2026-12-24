@@ -12,7 +12,8 @@ config :runners,
   generators: [timestamp_type: :utc_datetime, binary_id: true],
   redis_url: "redis://localhost:6379/0",
   dispatch_radius_meters: 5_000,
-  location_sync_interval_seconds: 30
+  location_sync_interval_seconds: 30,
+  cors_origins: :any
 
 config :runners, Runners.Repo, types: Runners.PostgresTypes
 

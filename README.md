@@ -109,7 +109,24 @@ cd runners_app
 flutter run --flavor development --target lib/main_development.dart
 ```
 
+## Browser clients and CORS
+
+Another web app can call the API from the browser. The API answers preflight `OPTIONS` requests and allows the `Authorization` and `Content-Type` headers.
+
+By default every browser origin is allowed, which suits a bearer-token API. To limit that, set `CORS_ORIGINS` to a comma-separated list, for example `https://app.example.com,https://admin.example.com`. The same list is used for the live socket origin check.
+
+## Gigalixir
+
+The API lives in `backend/`, so deploy that folder:
+
+```bash
+git subtree push --prefix backend gigalixir main
+```
+
+The app needs `SECRET_KEY_BASE`, `GUARDIAN_SECRET_KEY`, `PHX_HOST`, and `DATABASE_URL`. `REDIS_URL` is optional. Location columns use PostGIS, and Gigalixir only allows that extension on a standard-tier database.
+
 ## Tests
+
 
 ```bash
 cd backend

@@ -11,10 +11,10 @@ defmodule Runners.Application do
       RunnersWeb.Telemetry,
       Runners.Repo,
       {DNSCluster, query: Application.get_env(:runners, :dns_cluster_query) || :ignore},
-      {Phoenix.PubSub, name: Runners.PubSub},
-      {Redix, {redis_url(), [name: Runners.Redis]}},
-      RunnersWeb.Endpoint
+      {Phoenix.PubSub, name: Runners.PubSub}
     ]
+
+    children = children ++ redis_child() ++ [RunnersWeb.Endpoint]
 
     # See https://elixir.hexdocs.pm/Supervisor.html
     # for other strategies and supported options
@@ -30,7 +30,13 @@ defmodule Runners.Application do
     :ok
   end
 
-  defp redis_url do
-    Application.get_env(:runners, :redis_url, "redis://localhost:6379/0")
+  defp redis_child do
+    case Application.get_env(:runners, :redis_url) do
+      url when is_binary(url) and url != "" ->
+        [{Redix, {url, [name: Runners.Redis]}}]
+
+      _missing ->
+        []
+    end
   end
 end

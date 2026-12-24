@@ -36,6 +36,7 @@ defmodule RunnersWeb.Endpoint do
 
   plug Plug.RequestId
   plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
+  plug RunnersWeb.CORS
 
   plug Plug.Parsers,
     parsers: [:urlencoded, :multipart, :json],

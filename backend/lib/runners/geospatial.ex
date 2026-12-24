@@ -114,6 +114,14 @@ defmodule Runners.Geospatial do
   end
 
   defp cache_ping(user_id, %Geo.Point{coordinates: {lng, lat}}) do
+    if is_nil(Process.whereis(Runners.Redis)) do
+      :ok
+    else
+      cache_ping(user_id, lng, lat)
+    end
+  end
+
+  defp cache_ping(user_id, lng, lat) do
     payload =
       Jason.encode!(%{
         user_id: user_id,

@@ -66,25 +66,36 @@ if config_env() == :prod do
 
   config :runners, Runners.Auth.Guardian, secret_key: guardian_secret
 
-  redis_url =
-    System.get_env("REDIS_URL") ||
-      raise """
-      environment variable REDIS_URL is missing.
-      For example: redis://localhost:6379/0
-      """
+  # Redis is optional. Without it, runner locations still save to Postgres.
+  config :runners, :redis_url, System.get_env("REDIS_URL")
 
-  config :runners, :redis_url, redis_url
+  cors_origins =
+    case System.get_env("CORS_ORIGINS", "*") do
+      origin when origin in ["", "*"] ->
+        :any
+
+      value ->
+        value
+        |> String.split(",")
+        |> Enum.map(&String.trim/1)
+        |> Enum.reject(&(&1 == ""))
+    end
+
+  config :runners, :cors_origins, cors_origins
 
   config :runners, RunnersWeb.Endpoint,
     url: [host: host, port: 443, scheme: "https"],
+    check_origin: if(cors_origins == :any, do: false, else: cors_origins),
     http: [
       # Enable IPv6 and bind on all interfaces.
       # Set it to  {0, 0, 0, 0, 0, 0, 0, 1} for local network only access.
       # See the documentation on https://bandit.hexdocs.pm/Bandit.html#t:options/0
       # for details about using IPv6 vs IPv4 and loopback vs public addresses.
-      ip: {0, 0, 0, 0, 0, 0, 0, 0}
+      ip: {0, 0, 0, 0, 0, 0, 0, 0},
+      port: String.to_integer(System.get_env("PORT", "4000"))
     ],
-    secret_key_base: secret_key_base
+    secret_key_base: secret_key_base,
+    server: true
 
   # ## SSL Support
   #
