@@ -1,15 +1,131 @@
 # Runners API
 
-Phoenix JSON API for the Phase 1 errand platform. Setup, endpoints, and channel topics are documented in the repository [README](../README.md).
+Phase 1 Phoenix JSON API for a local on-demand errand platform. Requesters post tasks. Nearby runners accept them and move the task through a fixed status lifecycle. Live location uses Phoenix Channels.
+
+Payments, wallets, and mobile-money APIs are intentionally out of scope.
+
+The Flutter client lives in the sibling folder `../runners_app`. This repository is the backend only, so Gigalixir can build it from `main`.
+
+## Backend
+
+Requirements:
+
+- Elixir 1.20 / Erlang OTP 29 (already pinned in `.tool-versions`)
+- PostgreSQL with the PostGIS extension
+- Redis or Valkey on `localhost:6379`
+
+The API connects as `postgres` / `postgres` on `localhost:5432`. If PostGIS is not installed yet, install it and migrate:
 
 ```bash
+sudo dnf install postgis
 mix setup
 mix phx.server
-mix test
 ```
 
-Deploy only this folder to Gigalixir, from the repository root:
+The API listens on `http://localhost:4000`. `mix setup` migrates `runners_dev` and seeds three users.
+
+If you would rather not install PostGIS on the system database, start the bundled PostGIS container and point the app at port 5433:
 
 ```bash
-git subtree push --prefix backend gigalixir main
+docker compose up -d
+PGPORT=5433 mix setup
+mix phx.server
+```
+
+`mix setup` creates `runners_dev`, runs migrations, and seeds three users:
+
+| Phone | Password | Role | Name |
+| --- | --- | --- | --- |
+| 971000001 | password123 | requester | Amina Banda |
+| 971000002 | password123 | runner | Joseph Phiri |
+| 971000003 | password123 | admin | Platform Admin |
+
+The API stores those numbers as `+260971000001`, `+260971000002`, and `+260971000003`.
+
+### Authentication
+
+Register and log in with a phone number and password. Enter the local number, such as `971234567` or `0971234567`. The API prefixes `+260` and stores the E.164 form. Passwords are hashed with bcrypt.
+
+```bash
+curl -s -X POST http://localhost:4000/api/auth/login \
+  -H 'content-type: application/json' \
+  -d '{"phone_number":"971000001","password":"password123"}'
+```
+
+Send the token as `Authorization: Bearer <token>`.
+
+### HTTP API
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/api/auth/register` | Register a requester or runner |
+| POST | `/api/auth/login` | Exchange a phone number and password for a JWT |
+| GET | `/api/auth/me` | Current user |
+| PATCH | `/api/runners/me/status` | `{"is_online": true}` |
+| POST | `/api/runners/me/location` | `{"lat": -15.3875, "lng": 28.3228}` every 10 seconds |
+| GET | `/api/runners/nearby?lat=&lng=&radius_in_meters=` | Online runners inside the radius |
+| GET, POST | `/api/tasks` | List or create tasks |
+| GET, PATCH, DELETE | `/api/tasks/:id` | Read, edit, or delete a posted task |
+| POST | `/api/tasks/:id/accept` | First runner to accept locks the task |
+| POST | `/api/tasks/:id/status` | `assigned → runner_arrived → in_progress → completed` |
+| POST | `/api/tasks/:id/cancel` | Cancel from any non-terminal status |
+
+Errors use one envelope:
+
+```json
+{"error": {"code": "NOT_FOUND", "message": "Task does not exist"}}
+```
+
+Validation errors add a `details` object keyed by field.
+
+Runners list their assigned tasks by default. `GET /api/tasks?status=posted` is the open board. Creating a task broadcasts `task_posted` to online runners within 5 km of the pickup point (or the dropoff point when pickup coordinates are absent).
+
+Location pings are written to Redis immediately (`runner:location:<user_id>`, 120 second TTL). PostGIS is updated on the first ping and then every 30 seconds, so nearby search stays current without a database write on every GPS tick.
+
+### Channels
+
+Connect to `ws://localhost:4000/socket/websocket?token=<jwt>`.
+
+- `task_dispatch:<user_id>` — that user only. Events: `task_posted`, `task_updated`.
+- `task_tracking:<task_id>` — the requester, the assigned runner, or an admin. While the task is `in_progress`, the runner pushes `location` with `lat` and `lng`. Everyone else on the topic receives `runner_location`.
+
+## Flutter app
+
+The client lives in `../runners_app` and was created with Very Good CLI. It targets Android and iOS. Development talks to the local API at `http://Abdur-rahmaan.local:4000` on Android and `http://127.0.0.1:4000` otherwise. An Android emulator needs `--dart-define=API_BASE_URL=http://10.0.2.2:4000`.
+
+Sign in with a seeded phone number and `password123`. A requester posts an errand; a runner goes online, accepts it, and advances `assigned → runner arrived → in progress → completed`. Live tracking uses the Phoenix channel `task_tracking:<task_id>`.
+
+The map draws streets from OpenStreetMap. The phone needs a normal internet connection for the tiles. Pickup is teal, dropoff is copper, and a live runner is rose.
+
+```bash
+cd ../runners_app
+flutter run --flavor development --target lib/main_development.dart
+```
+
+## Browser clients and CORS
+
+Another web app can call the API from the browser. The API answers preflight `OPTIONS` requests and allows the `Authorization` and `Content-Type` headers.
+
+By default every browser origin is allowed, which suits a bearer-token API. To limit that, set `CORS_ORIGINS` to a comma-separated list, for example `https://app.example.com,https://admin.example.com`. The same list is used for the live socket origin check.
+
+## Gigalixir
+
+Push this repository's `main` branch. Gigalixir builds the Elixir release from the repo root.
+
+```bash
+git push gigalixir main
+```
+
+Gigalixir keeps its own deploy history. Do not pull that remote into `main`. If the remote rejects the push because the histories differ, replace the remote branch:
+
+```bash
+git push --force-with-lease gigalixir main
+```
+
+The app needs `SECRET_KEY_BASE`, `GUARDIAN_SECRET_KEY`, `PHX_HOST`, and `DATABASE_URL`. `REDIS_URL` is optional. Location columns use PostGIS, and Gigalixir only allows that extension on a standard-tier database.
+
+## Tests
+
+```bash
+mix test
 ```
