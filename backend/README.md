@@ -7,3 +7,9 @@ mix setup
 mix phx.server
 mix test
 ```
+
+Deploy only this folder to Gigalixir, from the repository root:
+
+```bash
+git subtree push --prefix backend gigalixir main
+```

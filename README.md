@@ -117,7 +117,7 @@ By default every browser origin is allowed, which suits a bearer-token API. To l
 
 ## Gigalixir
 
-The API lives in `backend/`, so deploy that folder:
+The phone app stays in `runners_app/`. Only `backend/` goes to Gigalixir. `git push gigalixir main` sends the whole repository, and Gigalixir then cannot find the Elixir app.
 
 ```bash
 git subtree push --prefix backend gigalixir main
