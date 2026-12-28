@@ -3,7 +3,9 @@ defmodule RunnersWeb.Realtime do
   Pushes task events to Phoenix channels after the database write commits.
   """
 
+  alias Runners.Contact
   alias Runners.Geospatial
+  alias RunnersWeb.ContactJSON
   alias RunnersWeb.Endpoint
   alias RunnersWeb.TaskJSON
 
@@ -34,6 +36,25 @@ defmodule RunnersWeb.Realtime do
     if is_binary(task.runner_id) do
       Endpoint.broadcast("task_dispatch:#{task.runner_id}", "task_updated", payload)
     end
+
+    :ok
+  end
+
+  def broadcast_chat_message(task, sender, message) do
+    payload = %{
+      message: ContactJSON.message(message),
+      task_id: task.id,
+      task_title: task.title,
+      sender_name: sender.full_name
+    }
+
+    Endpoint.broadcast("task_contact:#{task.id}", "chat_message", payload)
+
+    Endpoint.broadcast(
+      "task_dispatch:#{Contact.counterpart_id(task, sender)}",
+      "chat_message",
+      payload
+    )
 
     :ok
   end

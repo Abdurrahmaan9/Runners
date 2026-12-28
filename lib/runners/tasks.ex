@@ -9,6 +9,7 @@ defmodule Runners.Tasks do
   alias Runners.Audit
   alias Runners.Geospatial.Point
   alias Runners.Repo
+  alias Runners.Tasks.Media
   alias Runners.Tasks.Status
   alias Runners.Tasks.Task
 
@@ -31,12 +32,13 @@ defmodule Runners.Tasks do
   end
 
   def create_task(%User{} = requester, attrs) do
-    with {:ok, attrs} <- put_locations(attrs, ["pickup_location", "dropoff_location"]) do
+    with {:ok, attrs} <- put_locations(attrs, ["pickup_location", "dropoff_location"]),
+         {:ok, attrs, media} <- Media.take_changes(attrs) do
       %Task{}
-      |> Task.changeset(attrs)
+      |> Task.changeset(attrs, media)
       |> Ecto.Changeset.put_change(:requester_id, requester.id)
       |> Ecto.Changeset.put_change(:status, :posted)
-      |> Repo.insert()
+      |> save_with_media(&Repo.insert/1, media)
       |> preload_parties()
       |> note_task(requester, "task.posted", %{})
     end
@@ -51,10 +53,11 @@ defmodule Runners.Tasks do
         {:error, :invalid_transition}
 
       true ->
-        with {:ok, attrs} <- put_locations(attrs, ["pickup_location", "dropoff_location"]) do
+        with {:ok, attrs} <- put_locations(attrs, ["pickup_location", "dropoff_location"]),
+             {:ok, attrs, media} <- Media.take_changes(attrs) do
           task
-          |> Task.changeset(attrs)
-          |> Repo.update()
+          |> Task.changeset(attrs, media)
+          |> save_with_media(&Repo.update/1, media)
           |> preload_parties()
           |> note_task(user, "task.updated", %{})
         end
@@ -138,6 +141,52 @@ defmodule Runners.Tasks do
         |> preload_parties()
         |> note_task(user, "task.cancelled", %{})
     end
+  end
+
+  @doc """
+  Photos and voice notes are private to the requester, the assigned runner,
+  and admins.
+  """
+  def fetch_media(%Task{} = task, %User{} = user, kind) do
+    with {:ok, kind} <- Media.parse_kind(kind) do
+      cond do
+        user.role != :admin and not participant?(task, user) ->
+          {:error, :forbidden}
+
+        true ->
+          case Repo.get_by(Media, task_id: task.id, kind: kind) do
+            %Media{} = media -> {:ok, media}
+            nil -> {:error, :not_found}
+          end
+      end
+    end
+  end
+
+  def participant?(%Task{requester_id: id}, %User{id: id}), do: true
+  def participant?(%Task{runner_id: id}, %User{id: id}) when not is_nil(id), do: true
+  def participant?(_task, _user), do: false
+
+  def active?(%Task{status: status, runner_id: runner_id}) do
+    not is_nil(runner_id) and status in [:assigned, :runner_arrived, :in_progress]
+  end
+
+  defp save_with_media(changeset, write, []), do: write.(changeset)
+
+  defp save_with_media(changeset, write, media) do
+    Repo.transaction(fn ->
+      case write.(changeset) do
+        {:ok, task} ->
+          Enum.each(media, fn {kind, item} ->
+            Repo.delete_all(from m in Media, where: m.task_id == ^task.id and m.kind == ^kind)
+            if item, do: Repo.insert!(%{item | task_id: task.id})
+          end)
+
+          task
+
+        {:error, reason} ->
+          Repo.rollback(reason)
+      end
+    end)
   end
 
   def visible?(%Task{}, %User{role: :admin}), do: true

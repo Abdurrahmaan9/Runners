@@ -13,6 +13,17 @@ defmodule RunnersWeb.TaskJSON do
     %{data: data(task)}
   end
 
+  def media(%{media: media}) do
+    %{
+      data: %{
+        kind: media.kind,
+        content_type: media.content_type,
+        data: Base.encode64(media.data),
+        duration_seconds: media.duration_seconds
+      }
+    }
+  end
+
   def data(%Task{} = task) do
     %{
       id: task.id,
@@ -29,6 +40,11 @@ defmodule RunnersWeb.TaskJSON do
       dropoff_address: task.dropoff_address,
       dropoff_location: Point.from_coords(task.dropoff_lat, task.dropoff_lng),
       estimated_cost: format_cost(task.estimated_cost),
+      pickup_landmark: task.pickup_landmark,
+      dropoff_landmark: task.dropoff_landmark,
+      dropoff_photo_version: task.dropoff_photo_version,
+      voice_note_version: task.voice_note_version,
+      voice_note_seconds: task.voice_note_seconds,
       inserted_at: task.inserted_at,
       updated_at: task.updated_at
     }

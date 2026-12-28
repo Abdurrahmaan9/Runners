@@ -100,6 +100,24 @@ defmodule RunnersWeb.FallbackController do
     )
   end
 
+  def call(conn, {:error, :invalid_media}) do
+    render_error(
+      conn,
+      :unprocessable_entity,
+      "VALIDATION_ERROR",
+      "Use a JPEG, PNG, or WebP photo or a voice note of up to 60 seconds, under 2 MB"
+    )
+  end
+
+  def call(conn, {:error, :contact_unavailable}) do
+    render_error(
+      conn,
+      :conflict,
+      "CONTACT_UNAVAILABLE",
+      "Calls and chat are available while the errand is underway"
+    )
+  end
+
   defp render_error(conn, status, code, message) do
     conn
     |> put_status(status)

@@ -23,6 +23,13 @@ end
 config :runners, RunnersWeb.Endpoint,
   http: [port: String.to_integer(System.get_env("PORT", "4000"))]
 
+# Optional TURN relay for in-app calls on restrictive mobile networks.
+config :runners, :turn_server, %{
+  url: System.get_env("TURN_URL"),
+  username: System.get_env("TURN_USERNAME"),
+  credential: System.get_env("TURN_CREDENTIAL")
+}
+
 if config_env() == :prod do
   database_url =
     System.get_env("DATABASE_URL") ||

@@ -83,6 +83,16 @@ defmodule RunnersWeb.TaskController do
     end
   end
 
+  def media(conn, %{"id" => id, "kind" => kind}) do
+    user = current_user(conn)
+
+    with {:ok, task} <- Tasks.fetch_task(id),
+         :ok <- ensure_visible(task, user),
+         {:ok, media} <- Tasks.fetch_media(task, user, kind) do
+      render(conn, :media, media: media)
+    end
+  end
+
   defp list_opts(params) do
     case params["status"] do
       nil ->

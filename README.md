@@ -68,6 +68,9 @@ Send the token as `Authorization: Bearer <token>`.
 | POST | `/api/tasks/:id/accept` | First runner to accept locks the task |
 | POST | `/api/tasks/:id/status` | `assigned → runner_arrived → in_progress → completed` |
 | POST | `/api/tasks/:id/cancel` | Cancel from any non-terminal status |
+| GET | `/api/tasks/:id/media/:kind` | `dropoff_photo` or `voice_note`, for participants and admins |
+| GET | `/api/tasks/:id/contact` | The other participant with a masked phone number |
+| GET, POST | `/api/tasks/:id/messages` | Private chat between requester and runner |
 
 Errors use one envelope:
 
@@ -79,13 +82,16 @@ Validation errors add a `details` object keyed by field.
 
 Runners list their assigned tasks by default. `GET /api/tasks?status=posted` is the open board. Creating a task broadcasts `task_posted` to online runners within 5 km of the pickup point (or the dropoff point when pickup coordinates are absent).
 
+Tasks accept optional `pickup_landmark` and `dropoff_landmark` notes. `dropoff_photo` and `voice_note` take `{"data": "<base64>"}` (plus `duration_seconds` for voice notes), up to 2 MB each; `null` removes one. A voice note can replace the typed `description`.
+
 Location pings are written to Redis immediately (`runner:location:<user_id>`, 120 second TTL). Latitude and longitude are updated on the first ping and then every 30 seconds, so nearby search stays current without a database write on every GPS tick.
 
 ### Channels
 
 Connect to `ws://localhost:4000/socket/websocket?token=<jwt>`.
 
-- `task_dispatch:<user_id>` — that user only. Events: `task_posted`, `task_updated`.
+- `task_dispatch:<user_id>` — that user only. Events: `task_posted`, `task_updated`, `chat_message`, `incoming_call`, `call_ended`.
+- `task_contact:<task_id>` — the requester and the assigned runner. Carries `chat_message` and WebRTC call signaling. Set `TURN_URL`, `TURN_USERNAME`, and `TURN_CREDENTIAL` to relay calls on restrictive networks.
 - `task_tracking:<task_id>` — the requester, the assigned runner, or an admin. While the task is `in_progress`, the runner pushes `location` with `lat` and `lng`. Everyone else on the topic receives `runner_location`.
 
 ## Flutter app

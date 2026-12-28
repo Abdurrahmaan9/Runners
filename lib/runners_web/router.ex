@@ -40,5 +40,9 @@ defmodule RunnersWeb.Router do
     post "/tasks/:id/accept", TaskController, :accept
     post "/tasks/:id/status", TaskController, :update_status
     post "/tasks/:id/cancel", TaskController, :cancel
+    get "/tasks/:id/media/:kind", TaskController, :media
+    get "/tasks/:id/contact", ContactController, :show
+    get "/tasks/:id/messages", ContactController, :index
+    post "/tasks/:id/messages", ContactController, :create
   end
 end

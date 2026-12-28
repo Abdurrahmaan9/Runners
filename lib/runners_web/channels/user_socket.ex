@@ -5,6 +5,7 @@ defmodule RunnersWeb.UserSocket do
 
   channel "task_tracking:*", RunnersWeb.TaskTrackingChannel
   channel "task_dispatch:*", RunnersWeb.TaskDispatchChannel
+  channel "task_contact:*", RunnersWeb.TaskContactChannel
 
   @impl true
   def connect(%{"token" => token}, socket, _connect_info) when is_binary(token) do
