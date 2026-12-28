@@ -28,7 +28,36 @@ defmodule Runners.Fixtures do
 
     opts = if role == "admin", do: [allow_admin: true], else: []
     {:ok, user} = Accounts.register_user(params, opts)
-    user
+
+    if role == "runner" and Map.get(attrs, :verified, true) do
+      user |> Ecto.Changeset.change(is_verified: true) |> Runners.Repo.update!()
+    else
+      user
+    end
+  end
+
+  def proof_photo, do: Base.encode64(<<0xFF, 0xD8, 0xFF, 0xE0, "jpeg-bytes">>)
+
+  @doc "Adds the proofs a step needs and advances the task."
+  def advance!(task, runner, "in_progress") do
+    {:ok, task} = Tasks.put_proof(task, runner, "proof_pickup", %{"data" => proof_photo()})
+
+    task =
+      if task.task_type == :store_pickup do
+        {:ok, task} = Tasks.put_proof(task, runner, "proof_receipt", %{"data" => proof_photo()})
+        task
+      else
+        task
+      end
+
+    {:ok, task} = Tasks.advance_task(task, runner, "in_progress")
+    task
+  end
+
+  def advance!(task, runner, "completed") do
+    {:ok, task} = Tasks.put_proof(task, runner, "proof_dropoff", %{"data" => proof_photo()})
+    {:ok, task} = Tasks.advance_task(task, runner, "completed", task.handover_pin)
+    task
   end
 
   def task_attrs(overrides \\ %{}) do

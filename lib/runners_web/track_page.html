@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Live errand tracking · Runner</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <style>
+    :root { --ink: #1d2a2a; --muted: #5d6b6a; --teal: #0e7c74; --copper: #c4622a; --paper: #f7f4ee; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--paper); }
+    body { display: flex; flex-direction: column; }
+    header { padding: 14px 18px; background: var(--teal); color: #fff; font-weight: 700; letter-spacing: .02em; }
+    #map { flex: 1; min-height: 240px; background: #e6e2d9; }
+    main { padding: 18px; max-width: 640px; width: 100%; margin: 0 auto; }
+    h1 { font-size: 20px; margin: 0 0 6px; }
+    p { margin: 4px 0; color: var(--muted); }
+    .status { display: inline-block; margin: 4px 0 8px; padding: 4px 10px; border-radius: 999px; background: #e3efed; color: var(--teal); font-weight: 600; font-size: 14px; }
+    .badge { color: var(--teal); font-weight: 600; }
+    .dot { width: 22px; height: 22px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 1px 6px rgba(0,0,0,.5); }
+    .pin-label { font-weight: 700; }
+  </style>
+</head>
+<body>
+  <header>Runner · Live tracking</header>
+  <div id="map" role="img" aria-label="Map of the errand"></div>
+  <main aria-live="polite">
+    <h1 id="title">Loading errand…</h1>
+    <span id="status" class="status" hidden></span>
+    <p id="runner"></p>
+    <p id="dropoff"></p>
+    <p id="updated"></p>
+  </main>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script nonce="__NONCE__">
+    (function () {
+      var token = decodeURIComponent(location.pathname.split('/').pop());
+      var labels = {
+        assigned: 'Runner is on the way to pickup',
+        runner_arrived: 'Runner has arrived at pickup',
+        in_progress: 'On the way to drop-off'
+      };
+      var el = function (id) { return document.getElementById(id); };
+      var map = null, markers = {}, fitted = false, timer = null;
+
+      if (window.L) {
+        map = L.map('map', { zoomControl: false }).setView([-15.4167, 28.2833], 12);
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(map);
+      }
+
+      function mark(key, point, color, label) {
+        if (!map || !point) return;
+        var at = [point.lat, point.lng];
+        if (markers[key]) { markers[key].setLatLng(at); return; }
+        var icon = L.divIcon({
+          className: '', iconSize: [22, 22], iconAnchor: [11, 11],
+          html: '<div class="dot" style="background:' + color + '"></div>'
+        });
+        markers[key] = L.marker(at, { icon: icon, title: label })
+          .bindTooltip(label, { permanent: true, direction: 'top', offset: [0, -10], className: 'pin-label' })
+          .addTo(map);
+      }
+
+      function fit() {
+        if (!map || fitted) return;
+        var points = Object.keys(markers).map(function (k) { return markers[k].getLatLng(); });
+        if (!points.length) return;
+        map.fitBounds(L.latLngBounds(points), { padding: [40, 40], maxZoom: 15 });
+        fitted = true;
+      }
+
+      function show(trip) {
+        el('title').textContent = trip.title;
+        el('status').hidden = false;
+        el('status').textContent = labels[trip.status] || 'Underway';
+
+        var runner = el('runner');
+        runner.textContent = 'Runner: ' + (trip.runner_name || 'Assigned');
+        if (trip.vehicle) runner.append(' · ' + trip.vehicle);
+        if (trip.runner_verified) {
+          var badge = document.createElement('span');
+          badge.className = 'badge';
+          badge.textContent = ' · Verified';
+          runner.append(badge);
+        }
+        el('dropoff').textContent = 'Drop-off: ' + trip.dropoff_address;
+
+        var loc = trip.runner_location;
+        el('updated').textContent = loc && loc.recorded_at
+          ? 'Location updated ' + new Date(loc.recorded_at).toLocaleTimeString()
+          : 'Waiting for the runner’s location…';
+
+        mark('pickup', trip.pickup, '#5d6b6a', 'Pickup');
+        mark('dropoff', trip.dropoff, '#c4622a', 'Drop-off');
+        mark('runner', loc, '#0e7c74', 'Runner');
+        fit();
+      }
+
+      function ended() {
+        clearInterval(timer);
+        el('title').textContent = 'This tracking link has ended';
+        el('status').hidden = true;
+        el('runner').textContent = 'The errand is finished or sharing was turned off.';
+        el('dropoff').textContent = '';
+        el('updated').textContent = '';
+        Object.keys(markers).forEach(function (k) { markers[k].remove(); });
+        markers = {};
+      }
+
+      function load() {
+        fetch('/api/share/' + encodeURIComponent(token), { headers: { accept: 'application/json' } })
+          .then(function (res) {
+            if (res.status === 404) { ended(); return null; }
+            if (!res.ok) throw new Error(res.status);
+            return res.json();
+          })
+          .then(function (body) { if (body) show(body.data); })
+          .catch(function () { el('updated').textContent = 'Reconnecting…'; });
+      }
+
+      load();
+      timer = setInterval(load, 10000);
+    })();
+  </script>
+</body>
+</html>

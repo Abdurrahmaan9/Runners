@@ -36,7 +36,7 @@ defmodule RunnersWeb.TaskTrackingChannelTest do
     task = create_task!(requester)
     {:ok, task} = Tasks.accept_task(task.id, runner)
     {:ok, task} = Tasks.advance_task(task, runner, "runner_arrived")
-    {:ok, task} = Tasks.advance_task(task, runner, "in_progress")
+    task = advance!(task, runner, "in_progress")
 
     {:ok, runner_token, _} = Guardian.encode_and_sign(runner)
     {:ok, requester_token, _} = Guardian.encode_and_sign(requester)

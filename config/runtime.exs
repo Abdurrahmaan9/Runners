@@ -30,6 +30,9 @@ config :runners, :turn_server, %{
   credential: System.get_env("TURN_CREDENTIAL")
 }
 
+# Encrypts runner NRC and selfie images. Falls back to SECRET_KEY_BASE.
+config :runners, :identity_encryption_key, System.get_env("IDENTITY_ENCRYPTION_KEY")
+
 if config_env() == :prod do
   database_url =
     System.get_env("DATABASE_URL") ||

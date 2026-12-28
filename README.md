@@ -71,6 +71,19 @@ Send the token as `Authorization: Bearer <token>`.
 | GET | `/api/tasks/:id/media/:kind` | `dropoff_photo` or `voice_note`, for participants and admins |
 | GET | `/api/tasks/:id/contact` | The other participant with a masked phone number |
 | GET, POST | `/api/tasks/:id/messages` | Private chat between requester and runner |
+| POST | `/api/tasks/:id/proofs/:kind` | Runner photo proof: `proof_pickup`, `proof_receipt`, `proof_dropoff` |
+| GET | `/api/tasks/:id/handover` | The requester's 4-digit handover code |
+| POST | `/api/tasks/:id/handover/reset` | Issue a new handover code |
+| POST, DELETE | `/api/tasks/:id/share` | Create or revoke a live tracking link |
+| GET | `/track/:token`, `/api/share/:token` | Public live tracking page and its data |
+| GET, POST | `/api/runners/me/verification` | Runner verification status and submission |
+| POST | `/api/runners/me/sos` | Raise an SOS alert |
+| GET | `/api/admin/verifications` | Verification queue |
+| GET | `/api/admin/verifications/:id` | Verification details with the NRC number |
+| GET | `/api/admin/verifications/:id/documents/:kind` | `nrc_front`, `nrc_back`, or `selfie` |
+| POST | `/api/admin/verifications/:id/review` | `{"status": "approved"}` or `rejected` with a `reason` |
+| GET | `/api/admin/sos` | SOS alerts |
+| POST | `/api/admin/sos/:id/resolve` | Resolve an SOS alert |
 
 Errors use one envelope:
 
@@ -85,6 +98,12 @@ Runners list their assigned tasks by default. `GET /api/tasks?status=posted` is 
 Tasks accept optional `pickup_landmark` and `dropoff_landmark` notes. `dropoff_photo` and `voice_note` take `{"data": "<base64>"}` (plus `duration_seconds` for voice notes), up to 2 MB each; `null` removes one. A voice note can replace the typed `description`.
 
 Location pings are written to Redis immediately (`runner:location:<user_id>`, 120 second TTL). Latitude and longitude are updated on the first ping and then every 30 seconds, so nearby search stays current without a database write on every GPS tick.
+
+### Trust and safety
+
+- Starting an errand needs `proof_pickup`, plus `proof_receipt` for `store_pickup`. Completing it needs `proof_dropoff` and the requester's `handover_pin`. Five wrong codes lock the code until the requester resets it.
+- Runners need an approved verification before going online or accepting errands. NRC numbers and images are encrypted with AES-256-GCM. Set `IDENTITY_ENCRYPTION_KEY` before the first submission; without it the key is derived from `SECRET_KEY_BASE`. Changing the key makes stored documents unreadable.
+- Shared tracking links last up to 12 hours and end with the errand.
 
 ### Channels
 

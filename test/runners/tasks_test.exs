@@ -47,8 +47,9 @@ defmodule Runners.TasksTest do
 
     assert {:error, :invalid_transition} = Tasks.advance_task(task, runner, "in_progress")
     assert {:ok, task} = Tasks.advance_task(task, runner, "runner_arrived")
-    assert {:ok, task} = Tasks.advance_task(task, runner, "in_progress")
-    assert {:ok, task} = Tasks.advance_task(task, runner, "completed")
+    task = advance!(task, runner, "in_progress")
+    task = advance!(task, runner, "completed")
+    assert task.status == :completed
     assert Tasks.cancel_task(task, requester) == {:error, :invalid_transition}
   end
 

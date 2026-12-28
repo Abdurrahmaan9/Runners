@@ -13,6 +13,8 @@ defmodule Runners.Tasks do
   alias Runners.Tasks.Status
   alias Runners.Tasks.Task
 
+  @max_pin_attempts 5
+
   def list_tasks(%User{} = user, opts \\ []) do
     user
     |> task_scope(opts)
@@ -87,6 +89,10 @@ defmodule Runners.Tasks do
   @doc """
   First online-style claim wins. A conditional update locks `posted` tasks.
   """
+  def accept_task(_task_id, %User{role: :runner, is_verified: verified})
+      when verified != true,
+      do: {:error, :verification_required}
+
   def accept_task(task_id, %User{role: :runner} = runner) do
     with {:ok, uuid} <- Ecto.UUID.cast(task_id) do
       now = DateTime.utc_now() |> DateTime.truncate(:second)
@@ -97,7 +103,15 @@ defmodule Runners.Tasks do
             task.id == ^uuid and task.status == :posted and is_nil(task.runner_id) and
               task.requester_id != ^runner.id
 
-      case Repo.update_all(query, set: [status: :assigned, runner_id: runner.id, updated_at: now]) do
+      case Repo.update_all(query,
+             set: [
+               status: :assigned,
+               runner_id: runner.id,
+               handover_pin: new_pin(),
+               handover_attempts: 0,
+               updated_at: now
+             ]
+           ) do
         {1, _} ->
           with {:ok, task} <- fetch_task(uuid) do
             note_task({:ok, task}, runner, "task.accepted", %{})
@@ -113,17 +127,135 @@ defmodule Runners.Tasks do
 
   def accept_task(_task_id, %User{}), do: {:error, :forbidden}
 
-  def advance_task(%Task{} = task, %User{} = user, new_status) do
+  def advance_task(%Task{} = task, %User{} = user, new_status, pin \\ nil) do
     with {:ok, new_status} <- parse_status(new_status),
          :ok <- ensure_assigned_runner(task, user),
          :ok <- ensure_runner_advance(new_status),
-         :ok <- ensure_transition(task.status, new_status) do
+         :ok <- ensure_transition(task.status, new_status),
+         :ok <- ensure_proofs(task, new_status),
+         :ok <- ensure_handover(task, new_status, pin) do
+      changes =
+        if new_status == :completed,
+          do: [status: new_status, share_token: nil, share_expires_at: nil],
+          else: [status: new_status]
+
       task
-      |> Ecto.Changeset.change(status: new_status)
+      |> Ecto.Changeset.change(changes)
       |> Repo.update()
       |> preload_parties()
       |> note_task(user, "task.advanced", %{"status" => Atom.to_string(new_status)})
     end
+  end
+
+  @doc "The 4-digit handover code. Only the requester can read it."
+  def handover_pin(%Task{requester_id: id} = task, %User{id: id}) do
+    if active?(task) do
+      task = ensure_pin(task)
+      {:ok, %{pin: task.handover_pin, locked: task.handover_attempts >= @max_pin_attempts}}
+    else
+      {:error, :invalid_transition}
+    end
+  end
+
+  def handover_pin(_task, _user), do: {:error, :forbidden}
+
+  def reset_handover_pin(%Task{requester_id: id} = task, %User{id: id} = user) do
+    if active?(task) do
+      task
+      |> Ecto.Changeset.change(handover_pin: new_pin(), handover_attempts: 0)
+      |> Repo.update()
+      |> preload_parties()
+      |> note_task(user, "task.pin_reset", %{})
+    else
+      {:error, :invalid_transition}
+    end
+  end
+
+  def reset_handover_pin(_task, _user), do: {:error, :forbidden}
+
+  @doc "Stores the runner's photo proof for pickup, a receipt, or drop-off."
+  def put_proof(%Task{} = task, %User{} = user, kind, params) do
+    with :ok <- ensure_assigned_runner(task, user),
+         {:ok, kind} <- Media.parse_proof_kind(kind),
+         :ok <- ensure_proof_stage(task, kind),
+         {:ok, media} <- Media.build(kind, params) do
+      field = String.to_existing_atom("#{kind}_version")
+
+      task
+      |> Ecto.Changeset.change(%{field => media.id})
+      |> save_with_media(&Repo.update/1, [{kind, media}])
+      |> preload_parties()
+      |> note_task(user, "task.proof_added", %{"kind" => Atom.to_string(kind)})
+    end
+  end
+
+  defp ensure_proof_stage(%Task{status: :runner_arrived}, :proof_pickup), do: :ok
+
+  defp ensure_proof_stage(
+         %Task{status: :runner_arrived, task_type: :store_pickup},
+         :proof_receipt
+       ),
+       do: :ok
+
+  defp ensure_proof_stage(%Task{status: :in_progress}, :proof_dropoff), do: :ok
+  defp ensure_proof_stage(_task, _kind), do: {:error, :invalid_transition}
+
+  defp ensure_proofs(%Task{} = task, :in_progress) do
+    cond do
+      is_nil(task.proof_pickup_version) ->
+        {:error, :proof_required}
+
+      task.task_type == :store_pickup and is_nil(task.proof_receipt_version) ->
+        {:error, :proof_required}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp ensure_proofs(%Task{proof_dropoff_version: nil}, :completed), do: {:error, :proof_required}
+  defp ensure_proofs(_task, _status), do: :ok
+
+  defp ensure_handover(%Task{}, :completed, pin) when not is_binary(pin) or pin == "",
+    do: {:error, :invalid_handover_pin}
+
+  defp ensure_handover(%Task{} = task, :completed, pin) do
+    task = ensure_pin(task)
+
+    # Count the attempt before comparing so parallel guesses can't skip the limit.
+    {counted, _} =
+      Repo.update_all(
+        from(t in Task, where: t.id == ^task.id and t.handover_attempts < @max_pin_attempts),
+        inc: [handover_attempts: 1]
+      )
+
+    cond do
+      counted == 0 ->
+        {:error, :handover_locked}
+
+      Plug.Crypto.secure_compare(String.trim(pin), task.handover_pin) ->
+        :ok
+
+      true ->
+        {:error, :invalid_handover_pin}
+    end
+  end
+
+  defp ensure_handover(_task, _status, _pin), do: :ok
+
+  defp ensure_pin(%Task{handover_pin: nil} = task) do
+    Repo.update_all(from(t in Task, where: t.id == ^task.id and is_nil(t.handover_pin)),
+      set: [handover_pin: new_pin()]
+    )
+
+    %{task | handover_pin: Repo.get!(Task, task.id).handover_pin}
+  end
+
+  defp ensure_pin(task), do: task
+
+  defp new_pin do
+    <<n::unsigned-32>> = :crypto.strong_rand_bytes(4)
+    n |> rem(10_000) |> Integer.to_string() |> String.pad_leading(4, "0")
   end
 
   def cancel_task(%Task{} = task, %User{} = user) do
@@ -136,7 +268,7 @@ defmodule Runners.Tasks do
 
       true ->
         task
-        |> Ecto.Changeset.change(status: :cancelled)
+        |> Ecto.Changeset.change(status: :cancelled, share_token: nil, share_expires_at: nil)
         |> Repo.update()
         |> preload_parties()
         |> note_task(user, "task.cancelled", %{})

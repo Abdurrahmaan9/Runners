@@ -21,6 +21,11 @@ for attrs <- public_users do
   end
 end
 
+"971000002"
+|> Accounts.get_user_by_phone()
+|> Ecto.Changeset.change(is_verified: true)
+|> Runners.Repo.update!()
+
 admin = %{
   phone_number: "971000003",
   password: "password123",

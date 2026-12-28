@@ -45,13 +45,17 @@ defmodule RunnersWeb.TaskJSON do
       dropoff_photo_version: task.dropoff_photo_version,
       voice_note_version: task.voice_note_version,
       voice_note_seconds: task.voice_note_seconds,
+      proof_pickup_version: task.proof_pickup_version,
+      proof_receipt_version: task.proof_receipt_version,
+      proof_dropoff_version: task.proof_dropoff_version,
+      sharing: Runners.Safety.sharing?(task),
       inserted_at: task.inserted_at,
       updated_at: task.updated_at
     }
   end
 
   defp party(%User{} = user) do
-    %{id: user.id, full_name: user.full_name}
+    %{id: user.id, full_name: user.full_name, is_verified: user.is_verified}
   end
 
   defp party(%Ecto.Association.NotLoaded{}), do: nil

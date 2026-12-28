@@ -118,6 +118,68 @@ defmodule RunnersWeb.FallbackController do
     )
   end
 
+  def call(conn, {:error, :verification_required}) do
+    render_error(
+      conn,
+      :forbidden,
+      "VERIFICATION_REQUIRED",
+      "Verify your runner account before taking errands"
+    )
+  end
+
+  def call(conn, {:error, :already_verified}) do
+    render_error(conn, :conflict, "CONFLICT", "Your runner account is already verified")
+  end
+
+  def call(conn, {:error, :invalid_nrc}) do
+    render_error(
+      conn,
+      :unprocessable_entity,
+      "VALIDATION_ERROR",
+      "Enter your NRC number like 123456/10/1"
+    )
+  end
+
+  def call(conn, {:error, :invalid_vehicle}) do
+    render_error(
+      conn,
+      :unprocessable_entity,
+      "VALIDATION_ERROR",
+      "Vehicle must be bike, motorbike or car"
+    )
+  end
+
+  def call(conn, {:error, :invalid_review}) do
+    render_error(
+      conn,
+      :unprocessable_entity,
+      "VALIDATION_ERROR",
+      "Approve, or reject with a reason of 3 to 200 characters"
+    )
+  end
+
+  def call(conn, {:error, :proof_required}) do
+    render_error(conn, :conflict, "PROOF_REQUIRED", "Add the required photo proof first")
+  end
+
+  def call(conn, {:error, :invalid_handover_pin}) do
+    render_error(
+      conn,
+      :unprocessable_entity,
+      "INVALID_HANDOVER_PIN",
+      "That handover code is not right"
+    )
+  end
+
+  def call(conn, {:error, :handover_locked}) do
+    render_error(
+      conn,
+      :too_many_requests,
+      "HANDOVER_LOCKED",
+      "Too many wrong codes. Ask the requester for a new code"
+    )
+  end
+
   defp render_error(conn, status, code, message) do
     conn
     |> put_status(status)

@@ -15,6 +15,11 @@ defmodule RunnersWeb.Router do
     get "/health", HealthController, :show
     post "/auth/register", AuthController, :register
     post "/auth/login", AuthController, :login
+    get "/share/:token", SafetyController, :shared
+  end
+
+  scope "/", RunnersWeb do
+    get "/track/:token", SafetyController, :track_page
   end
 
   scope "/api", RunnersWeb do
@@ -31,6 +36,16 @@ defmodule RunnersWeb.Router do
     patch "/admin/people/:id", AdminController, :update_person
     post "/admin/people/:id/block", AdminController, :block_person
     post "/admin/people/:id/unblock", AdminController, :unblock_person
+    get "/admin/verifications", SafetyController, :verifications
+    get "/admin/verifications/:id", SafetyController, :verification
+    get "/admin/verifications/:id/documents/:kind", SafetyController, :document
+    post "/admin/verifications/:id/review", SafetyController, :review
+    get "/admin/sos", SafetyController, :alerts
+    post "/admin/sos/:id/resolve", SafetyController, :resolve
+
+    get "/runners/me/verification", SafetyController, :my_verification
+    post "/runners/me/verification", SafetyController, :submit_verification
+    post "/runners/me/sos", SafetyController, :sos
 
     patch "/runners/me/status", RunnerController, :update_status
     post "/runners/me/location", RunnerController, :update_location
@@ -41,6 +56,11 @@ defmodule RunnersWeb.Router do
     post "/tasks/:id/status", TaskController, :update_status
     post "/tasks/:id/cancel", TaskController, :cancel
     get "/tasks/:id/media/:kind", TaskController, :media
+    post "/tasks/:id/proofs/:kind", TaskController, :proof
+    get "/tasks/:id/handover", TaskController, :handover
+    post "/tasks/:id/handover/reset", TaskController, :reset_handover
+    post "/tasks/:id/share", SafetyController, :share
+    delete "/tasks/:id/share", SafetyController, :stop_sharing
     get "/tasks/:id/contact", ContactController, :show
     get "/tasks/:id/messages", ContactController, :index
     post "/tasks/:id/messages", ContactController, :create

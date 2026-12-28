@@ -131,6 +131,10 @@ defmodule Runners.Accounts do
 
   def set_blocked(_user, _blocked), do: {:error, :invalid_blocked_flag}
 
+  def set_online_status(%User{role: :runner, is_verified: verified}, true)
+      when verified != true,
+      do: {:error, :verification_required}
+
   def set_online_status(%User{role: :runner} = user, is_online) when is_boolean(is_online) do
     case profile_for(user) do
       nil ->

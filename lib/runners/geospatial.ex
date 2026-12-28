@@ -118,6 +118,35 @@ defmodule Runners.Geospatial do
 
   def record_location(%User{}, _lat, _lng, _opts), do: {:error, :forbidden}
 
+  @doc "The freshest known position of a runner, or nil."
+  def latest_location(user_id) do
+    cached_location(user_id) || stored_location(user_id)
+  end
+
+  defp cached_location(user_id) do
+    with pid when is_pid(pid) <- Process.whereis(Runners.Redis),
+         {:ok, payload} when is_binary(payload) <-
+           Redix.command(Runners.Redis, ["GET", redis_key(user_id)]),
+         {:ok, %{"lat" => lat, "lng" => lng, "recorded_at" => at}} <- Jason.decode(payload) do
+      %{lat: lat, lng: lng, recorded_at: at}
+    else
+      _ -> nil
+    end
+  catch
+    :exit, _reason -> nil
+  end
+
+  defp stored_location(user_id) do
+    case Repo.get_by(RunnerProfile, user_id: user_id) do
+      %RunnerProfile{current_lat: lat, current_lng: lng} = profile
+      when is_number(lat) and is_number(lng) ->
+        %{lat: lat, lng: lng, recorded_at: profile.last_location_update}
+
+      _ ->
+        nil
+    end
+  end
+
   def sync_interval_seconds do
     Application.get_env(:runners, :location_sync_interval_seconds, 30)
   end

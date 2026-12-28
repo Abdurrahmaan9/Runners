@@ -60,9 +60,10 @@ defmodule RunnersWeb.TaskController do
     end
   end
 
-  def update_status(conn, %{"id" => id, "status" => status}) do
+  def update_status(conn, %{"id" => id, "status" => status} = params) do
     with {:ok, task} <- Tasks.fetch_task(id),
-         {:ok, task} <- Tasks.advance_task(task, current_user(conn), status) do
+         {:ok, task} <-
+           Tasks.advance_task(task, current_user(conn), status, params["handover_pin"]) do
       Realtime.broadcast_task_updated(task)
       render(conn, :show, task: task)
     end
@@ -90,6 +91,35 @@ defmodule RunnersWeb.TaskController do
          :ok <- ensure_visible(task, user),
          {:ok, media} <- Tasks.fetch_media(task, user, kind) do
       render(conn, :media, media: media)
+    end
+  end
+
+  def proof(conn, %{"id" => id, "kind" => kind} = params) do
+    with {:ok, task} <- Tasks.fetch_task(id),
+         {:ok, task} <- Tasks.put_proof(task, current_user(conn), kind, params) do
+      Realtime.broadcast_task_updated(task, quiet: true)
+      render(conn, :show, task: task)
+    end
+  end
+
+  def handover(conn, %{"id" => id}) do
+    with {:ok, task} <- Tasks.fetch_task(id),
+         {:ok, handover} <- Tasks.handover_pin(task, current_user(conn)) do
+      conn
+      |> put_resp_header("cache-control", "no-store")
+      |> json(%{data: handover})
+    end
+  end
+
+  def reset_handover(conn, %{"id" => id}) do
+    user = current_user(conn)
+
+    with {:ok, task} <- Tasks.fetch_task(id),
+         {:ok, task} <- Tasks.reset_handover_pin(task, user),
+         {:ok, handover} <- Tasks.handover_pin(task, user) do
+      conn
+      |> put_resp_header("cache-control", "no-store")
+      |> json(%{data: handover})
     end
   end
 

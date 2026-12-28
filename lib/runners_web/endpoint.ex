@@ -41,6 +41,8 @@ defmodule RunnersWeb.Endpoint do
   plug Plug.Parsers,
     parsers: [:urlencoded, :multipart, :json],
     pass: ["*/*"],
+    # Room for the three identity photos sent with a verification request.
+    length: 10_000_000,
     json_decoder: Phoenix.json_library()
 
   plug Plug.MethodOverride

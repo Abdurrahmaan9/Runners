@@ -11,11 +11,12 @@ defmodule Runners.Tasks.Media do
   @foreign_key_type :binary_id
 
   @kinds [:dropoff_photo, :voice_note]
+  @proof_kinds [:proof_pickup, :proof_receipt, :proof_dropoff]
   @max_bytes 2_000_000
   @max_voice_seconds 60
 
   schema "task_media" do
-    field :kind, Ecto.Enum, values: @kinds
+    field :kind, Ecto.Enum, values: @kinds ++ @proof_kinds
     field :content_type, :string
     field :data, :binary, redact: true
     field :duration_seconds, :integer
@@ -27,9 +28,26 @@ defmodule Runners.Tasks.Media do
 
   def kinds, do: @kinds
 
-  def parse_kind("dropoff_photo"), do: {:ok, :dropoff_photo}
-  def parse_kind("voice_note"), do: {:ok, :voice_note}
-  def parse_kind(_kind), do: {:error, :not_found}
+  def parse_kind(kind) do
+    case Enum.find(@kinds ++ @proof_kinds, &(Atom.to_string(&1) == kind)) do
+      nil -> {:error, :not_found}
+      found -> {:ok, found}
+    end
+  end
+
+  def parse_proof_kind(kind) do
+    case Enum.find(@proof_kinds, &(Atom.to_string(&1) == kind)) do
+      nil -> {:error, :not_found}
+      found -> {:ok, found}
+    end
+  end
+
+  @doc "Decodes a base64 photo and checks that it is a supported image."
+  def decode_photo(encoded) do
+    with {:ok, media} <- build(:dropoff_photo, %{"data" => encoded}) do
+      {:ok, media.data}
+    end
+  end
 
   @doc """
   Pulls media changes out of task params.
@@ -78,13 +96,15 @@ defmodule Runners.Tasks.Media do
 
   def build(_kind, _params), do: {:error, :invalid_media}
 
-  defp sniff(:dropoff_photo, <<0xFF, 0xD8, 0xFF, _::binary>>), do: {:ok, "image/jpeg"}
+  def image_type(<<0xFF, 0xD8, 0xFF, _::binary>>), do: {:ok, "image/jpeg"}
 
-  defp sniff(:dropoff_photo, <<0x89, "PNG", 0x0D, 0x0A, 0x1A, 0x0A, _::binary>>),
-    do: {:ok, "image/png"}
+  def image_type(<<0x89, "PNG", 0x0D, 0x0A, 0x1A, 0x0A, _::binary>>), do: {:ok, "image/png"}
 
-  defp sniff(:dropoff_photo, <<"RIFF", _::binary-size(4), "WEBP", _::binary>>),
-    do: {:ok, "image/webp"}
+  def image_type(<<"RIFF", _::binary-size(4), "WEBP", _::binary>>), do: {:ok, "image/webp"}
+
+  def image_type(_data), do: :error
+
+  defp sniff(kind, data) when kind != :voice_note, do: image_type(data)
 
   defp sniff(:voice_note, <<_::binary-size(4), "ftyp", _::binary>>), do: {:ok, "audio/mp4"}
 
@@ -93,11 +113,10 @@ defmodule Runners.Tasks.Media do
 
   defp sniff(_kind, _data), do: :error
 
-  defp duration(:dropoff_photo, _seconds), do: {:ok, nil}
-
   defp duration(:voice_note, seconds)
        when is_integer(seconds) and seconds >= 1 and seconds <= @max_voice_seconds,
        do: {:ok, seconds}
 
   defp duration(:voice_note, _seconds), do: :error
+  defp duration(_kind, _seconds), do: {:ok, nil}
 end

@@ -28,8 +28,8 @@ defmodule RunnersWeb.Realtime do
     end
   end
 
-  def broadcast_task_updated(task) do
-    payload = %{task: TaskJSON.data(task)}
+  def broadcast_task_updated(task, opts \\ []) do
+    payload = %{task: TaskJSON.data(task), quiet: Keyword.get(opts, :quiet, false)}
     Endpoint.broadcast("task_tracking:#{task.id}", "task_updated", payload)
     Endpoint.broadcast("task_dispatch:#{task.requester_id}", "task_updated", payload)
 

@@ -31,6 +31,13 @@ defmodule Runners.Tasks.Task do
     field :dropoff_photo_version, :binary_id
     field :voice_note_version, :binary_id
     field :voice_note_seconds, :integer
+    field :handover_pin, :string, redact: true
+    field :handover_attempts, :integer, default: 0
+    field :proof_pickup_version, :binary_id
+    field :proof_receipt_version, :binary_id
+    field :proof_dropoff_version, :binary_id
+    field :share_token, :string, redact: true
+    field :share_expires_at, :utc_datetime
 
     belongs_to :requester, User
     belongs_to :runner, User
