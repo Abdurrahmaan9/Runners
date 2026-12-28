@@ -114,6 +114,7 @@ defmodule Runners.Tasks do
            ) do
         {1, _} ->
           with {:ok, task} <- fetch_task(uuid) do
+            Runners.Recipients.notify(task)
             note_task({:ok, task}, runner, "task.accepted", %{})
           end
 
@@ -143,9 +144,24 @@ defmodule Runners.Tasks do
       |> Ecto.Changeset.change(changes)
       |> Repo.update()
       |> preload_parties()
+      |> notify_recipient()
       |> note_task(user, "task.advanced", %{"status" => Atom.to_string(new_status)})
     end
   end
+
+  @doc "Whether a replayed status change has already been applied."
+  def already_advanced?(%Task{runner_id: id, status: status}, %User{id: id, role: :runner}, to) do
+    to in ["runner_arrived", "in_progress", "completed"] and Atom.to_string(status) == to
+  end
+
+  def already_advanced?(_task, _user, _to), do: false
+
+  defp notify_recipient({:ok, task} = result) do
+    Runners.Recipients.notify(task)
+    result
+  end
+
+  defp notify_recipient(other), do: other
 
   @doc "The 4-digit handover code. Only the requester can read it."
   def handover_pin(%Task{requester_id: id} = task, %User{id: id}) do
@@ -177,16 +193,28 @@ defmodule Runners.Tasks do
   def put_proof(%Task{} = task, %User{} = user, kind, params) do
     with :ok <- ensure_assigned_runner(task, user),
          {:ok, kind} <- Media.parse_proof_kind(kind),
-         :ok <- ensure_proof_stage(task, kind),
          {:ok, media} <- Media.build(kind, params) do
-      field = String.to_existing_atom("#{kind}_version")
+      # A replay of a proof that was already stored is a no-op.
+      if same_proof?(task, kind, media) do
+        {:ok, task}
+      else
+        with :ok <- ensure_proof_stage(task, kind) do
+          field = String.to_existing_atom("#{kind}_version")
 
-      task
-      |> Ecto.Changeset.change(%{field => media.id})
-      |> save_with_media(&Repo.update/1, [{kind, media}])
-      |> preload_parties()
-      |> note_task(user, "task.proof_added", %{"kind" => Atom.to_string(kind)})
+          task
+          |> Ecto.Changeset.change(%{field => media.id})
+          |> save_with_media(&Repo.update/1, [{kind, media}])
+          |> preload_parties()
+          |> note_task(user, "task.proof_added", %{"kind" => Atom.to_string(kind)})
+        end
+      end
     end
+  end
+
+  defp same_proof?(task, kind, media) do
+    Repo.exists?(
+      from m in Media, where: m.task_id == ^task.id and m.kind == ^kind and m.data == ^media.data
+    )
   end
 
   defp ensure_proof_stage(%Task{status: :runner_arrived}, :proof_pickup), do: :ok
@@ -271,6 +299,7 @@ defmodule Runners.Tasks do
         |> Ecto.Changeset.change(status: :cancelled, share_token: nil, share_expires_at: nil)
         |> Repo.update()
         |> preload_parties()
+        |> notify_recipient()
         |> note_task(user, "task.cancelled", %{})
     end
   end

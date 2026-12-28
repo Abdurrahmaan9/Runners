@@ -49,6 +49,7 @@ defmodule RunnersWeb.TaskJSON do
       proof_receipt_version: task.proof_receipt_version,
       proof_dropoff_version: task.proof_dropoff_version,
       sharing: Runners.Safety.sharing?(task),
+      has_recipient: is_binary(task.recipient_phone),
       inserted_at: task.inserted_at,
       updated_at: task.updated_at
     }

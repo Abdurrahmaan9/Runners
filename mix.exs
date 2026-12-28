@@ -20,7 +20,7 @@ defmodule Runners.MixProject do
   def application do
     [
       mod: {Runners.Application, []},
-      extra_applications: [:logger, :runtime_tools]
+      extra_applications: [:logger, :runtime_tools, :inets, :ssl, :public_key]
     ]
   end
 

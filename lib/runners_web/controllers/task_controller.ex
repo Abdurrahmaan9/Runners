@@ -61,11 +61,17 @@ defmodule RunnersWeb.TaskController do
   end
 
   def update_status(conn, %{"id" => id, "status" => status} = params) do
-    with {:ok, task} <- Tasks.fetch_task(id),
-         {:ok, task} <-
-           Tasks.advance_task(task, current_user(conn), status, params["handover_pin"]) do
-      Realtime.broadcast_task_updated(task)
-      render(conn, :show, task: task)
+    user = current_user(conn)
+
+    with {:ok, task} <- Tasks.fetch_task(id) do
+      if params["replay"] == true and Tasks.already_advanced?(task, user, status) do
+        render(conn, :show, task: task)
+      else
+        with {:ok, task} <- Tasks.advance_task(task, user, status, params["handover_pin"]) do
+          Realtime.broadcast_task_updated(task)
+          render(conn, :show, task: task)
+        end
+      end
     end
   end
 
@@ -121,6 +127,51 @@ defmodule RunnersWeb.TaskController do
       |> put_resp_header("cache-control", "no-store")
       |> json(%{data: handover})
     end
+  end
+
+  def recipient(conn, %{"id" => id}) do
+    with {:ok, task} <- Tasks.fetch_task(id),
+         {:ok, details} <- Runners.Recipients.details(task, current_user(conn)) do
+      conn
+      |> put_resp_header("cache-control", "no-store")
+      |> json(%{data: recipient_data(details)})
+    end
+  end
+
+  def update_recipient(conn, %{"id" => id} = params) do
+    user = current_user(conn)
+    attrs = Map.take(params, ["recipient_name", "recipient_phone", "recipient_channel"])
+
+    with {:ok, task} <- Tasks.fetch_task(id),
+         {:ok, task} <- Runners.Recipients.set(task, user, attrs),
+         {:ok, details} <- Runners.Recipients.details(task, user) do
+      conn
+      |> put_resp_header("cache-control", "no-store")
+      |> json(%{data: recipient_data(details)})
+    end
+  end
+
+  defp recipient_data(%{task: %{recipient_phone: nil}}), do: %{recipient: nil}
+
+  defp recipient_data(%{task: task, updates: updates}) do
+    %{
+      recipient: %{
+        name: task.recipient_name,
+        phone: task.recipient_phone,
+        channel: task.recipient_channel,
+        path: "/track/#{task.recipient_token}",
+        link: Runners.Recipients.link(task),
+        automatic: Runners.Messaging.configured?(task.recipient_channel),
+        message:
+          if(task.status != :posted and task.runner_id,
+            do: Runners.Recipients.message(task, task.status)
+          ),
+        updates:
+          Enum.map(updates, fn u ->
+            %{status: u.task_status, state: u.state, channel: u.channel, at: u.updated_at}
+          end)
+      }
+    }
   end
 
   defp list_opts(params) do

@@ -32,6 +32,23 @@ defmodule RunnersWeb.RunnerController do
     {:error, :invalid_coordinates}
   end
 
+  def update_locations(conn, params) do
+    user = current_user(conn)
+
+    with {:ok, result} <- Geospatial.record_batch(user, params["pings"]) do
+      for {task_id, ping} <- result.live do
+        RunnersWeb.Endpoint.broadcast("task_tracking:#{task_id}", "runner_location", %{
+          task_id: task_id,
+          runner_id: user.id,
+          lat: ping.lat,
+          lng: ping.lng
+        })
+      end
+
+      json(conn, %{data: %{accepted: result.accepted, stored: result.stored}})
+    end
+  end
+
   def nearby(conn, params) do
     with {:ok, lat} <- coordinate(params["lat"]),
          {:ok, lng} <- coordinate(params["lng"]),

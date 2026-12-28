@@ -26,6 +26,10 @@ config :logger, level: :warning
 
 config :bcrypt_elixir, log_rounds: 4
 
+config :runners, :messaging_adapter, Runners.FakeMessaging
+config :runners, :messaging_async, false
+config :runners, :messaging_retry_ms, 0
+
 # Persist every GPS ping during tests so nearby queries see the latest point.
 config :runners, :location_sync_interval_seconds, 0
 config :runners, :redis_url, System.get_env("REDIS_URL", "redis://localhost:6379/1")

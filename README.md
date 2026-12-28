@@ -62,6 +62,7 @@ Send the token as `Authorization: Bearer <token>`.
 | GET | `/api/auth/me` | Current user |
 | PATCH | `/api/runners/me/status` | `{"is_online": true}` |
 | POST | `/api/runners/me/location` | `{"lat": -15.3875, "lng": 28.3228}` every 10 seconds |
+| POST | `/api/runners/me/locations` | `{"pings": [{"lat", "lng", "recorded_at", "task_id"}]}` queued offline, up to 500 |
 | GET | `/api/runners/nearby?lat=&lng=&radius_in_meters=` | Online runners inside the radius |
 | GET, POST | `/api/tasks` | List or create tasks |
 | GET, PATCH, DELETE | `/api/tasks/:id` | Read, edit, or delete a posted task |
@@ -76,6 +77,7 @@ Send the token as `Authorization: Bearer <token>`.
 | POST | `/api/tasks/:id/handover/reset` | Issue a new handover code |
 | POST, DELETE | `/api/tasks/:id/share` | Create or revoke a live tracking link |
 | GET | `/track/:token`, `/api/share/:token` | Public live tracking page and its data |
+| GET, PATCH | `/api/tasks/:id/recipient` | The requester's SMS or WhatsApp recipient and update history |
 | GET, POST | `/api/runners/me/verification` | Runner verification status and submission |
 | POST | `/api/runners/me/sos` | Raise an SOS alert |
 | GET | `/api/admin/verifications` | Verification queue |
@@ -104,6 +106,15 @@ Location pings are written to Redis immediately (`runner:location:<user_id>`, 12
 - Starting an errand needs `proof_pickup`, plus `proof_receipt` for `store_pickup`. Completing it needs `proof_dropoff` and the requester's `handover_pin`. Five wrong codes lock the code until the requester resets it.
 - Runners need an approved verification before going online or accepting errands. NRC numbers and images are encrypted with AES-256-GCM. Set `IDENTITY_ENCRYPTION_KEY` before the first submission; without it the key is derived from `SECRET_KEY_BASE`. Changing the key makes stored documents unreadable.
 - Shared tracking links last up to 12 hours and end with the errand.
+
+### Weak connections
+
+- Tasks accept optional `recipient_name`, `recipient_phone` (a Zambian number), and `recipient_channel` (`sms` or `whatsapp`). The recipient gets a message at each status change with a `/track/:token` link. The `in_progress` message includes the handover code. The link keeps working for an hour after the errand ends, without the runner's location.
+- SMS goes through Africa's Talking when `AT_USERNAME` and `AT_API_KEY` are set (`AT_SENDER_ID` is optional), otherwise through Twilio with `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_SMS_FROM`. WhatsApp uses the same Twilio account with `TWILIO_WHATSAPP_FROM`. Twilio may require an approved WhatsApp template for messages the business starts.
+- Without a provider, updates are recorded as `manual` and the requester sends them from their own phone.
+- `PUBLIC_URL` overrides the base of links in messages.
+- `POST /api/tasks/:id/status` with `"replay": true` succeeds when that change was already applied, so a queued change can be retried safely. Re-sending the same proof photo is also safe.
+- Queued GPS pings up to 24 hours old are stored as the errand's trail. The newest one updates the runner's live position.
 
 ### Channels
 

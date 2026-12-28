@@ -38,6 +38,10 @@ defmodule Runners.Tasks.Task do
     field :proof_dropoff_version, :binary_id
     field :share_token, :string, redact: true
     field :share_expires_at, :utc_datetime
+    field :recipient_name, :string
+    field :recipient_phone, :string, redact: true
+    field :recipient_channel, Ecto.Enum, values: [:sms, :whatsapp]
+    field :recipient_token, :string, redact: true
 
     belongs_to :requester, User
     belongs_to :runner, User
@@ -61,8 +65,12 @@ defmodule Runners.Tasks.Task do
       :dropoff_lng,
       :estimated_cost,
       :pickup_landmark,
-      :dropoff_landmark
+      :dropoff_landmark,
+      :recipient_name,
+      :recipient_phone,
+      :recipient_channel
     ])
+    |> put_recipient()
     |> put_media(media_changes)
     |> validate_description()
     |> validate_required([
@@ -92,6 +100,48 @@ defmodule Runners.Tasks.Task do
     )
     |> foreign_key_constraint(:requester_id)
     |> foreign_key_constraint(:runner_id)
+  end
+
+  @doc "Sets or clears the person who receives SMS or WhatsApp updates."
+  def recipient_changeset(task, attrs) do
+    task
+    |> cast(attrs, [:recipient_name, :recipient_phone, :recipient_channel])
+    |> put_recipient()
+  end
+
+  defp put_recipient(changeset) do
+    changeset =
+      changeset
+      |> update_change(:recipient_name, &trim/1)
+      |> update_change(:recipient_phone, &User.normalize_phone/1)
+      |> validate_length(:recipient_name, max: 120)
+      |> validate_format(:recipient_phone, ~r/^\+260\d{9}$/,
+        message: "must be a Zambian number, for example 971234567"
+      )
+
+    cond do
+      is_nil(get_field(changeset, :recipient_phone)) ->
+        changeset
+        |> put_change(:recipient_name, nil)
+        |> put_change(:recipient_channel, nil)
+        |> put_change(:recipient_token, nil)
+
+      changed?(changeset, :recipient_phone) or is_nil(get_field(changeset, :recipient_token)) ->
+        token = 24 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false)
+
+        changeset
+        |> put_change(:recipient_token, token)
+        |> default_channel()
+
+      true ->
+        default_channel(changeset)
+    end
+  end
+
+  defp default_channel(changeset) do
+    if is_nil(get_field(changeset, :recipient_channel)),
+      do: put_change(changeset, :recipient_channel, :sms),
+      else: changeset
   end
 
   defp put_media(changeset, changes) do

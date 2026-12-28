@@ -49,6 +49,7 @@ defmodule RunnersWeb.Router do
 
     patch "/runners/me/status", RunnerController, :update_status
     post "/runners/me/location", RunnerController, :update_location
+    post "/runners/me/locations", RunnerController, :update_locations
     get "/runners/nearby", RunnerController, :nearby
 
     resources "/tasks", TaskController, except: [:new, :edit]
@@ -59,6 +60,8 @@ defmodule RunnersWeb.Router do
     post "/tasks/:id/proofs/:kind", TaskController, :proof
     get "/tasks/:id/handover", TaskController, :handover
     post "/tasks/:id/handover/reset", TaskController, :reset_handover
+    get "/tasks/:id/recipient", TaskController, :recipient
+    patch "/tasks/:id/recipient", TaskController, :update_recipient
     post "/tasks/:id/share", SafetyController, :share
     delete "/tasks/:id/share", SafetyController, :stop_sharing
     get "/tasks/:id/contact", ContactController, :show

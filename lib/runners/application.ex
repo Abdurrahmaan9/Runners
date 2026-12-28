@@ -12,7 +12,8 @@ defmodule Runners.Application do
       Runners.Repo,
       {Ecto.Migrator, repos: Application.fetch_env!(:runners, :ecto_repos)},
       {DNSCluster, query: Application.get_env(:runners, :dns_cluster_query) || :ignore},
-      {Phoenix.PubSub, name: Runners.PubSub}
+      {Phoenix.PubSub, name: Runners.PubSub},
+      {Task.Supervisor, name: Runners.TaskSupervisor}
     ]
 
     children = children ++ redis_child() ++ [RunnersWeb.Endpoint]

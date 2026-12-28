@@ -33,6 +33,19 @@ config :runners, :turn_server, %{
 # Encrypts runner NRC and selfie images. Falls back to SECRET_KEY_BASE.
 config :runners, :identity_encryption_key, System.get_env("IDENTITY_ENCRYPTION_KEY")
 
+# SMS and WhatsApp updates for errand recipients.
+config :runners, :messaging,
+  at_username: System.get_env("AT_USERNAME"),
+  at_api_key: System.get_env("AT_API_KEY"),
+  at_sender_id: System.get_env("AT_SENDER_ID"),
+  twilio_account_sid: System.get_env("TWILIO_ACCOUNT_SID"),
+  twilio_auth_token: System.get_env("TWILIO_AUTH_TOKEN"),
+  twilio_sms_from: System.get_env("TWILIO_SMS_FROM"),
+  twilio_whatsapp_from: System.get_env("TWILIO_WHATSAPP_FROM")
+
+# Base URL used in tracking links sent by SMS or WhatsApp.
+config :runners, :public_url, System.get_env("PUBLIC_URL")
+
 if config_env() == :prod do
   database_url =
     System.get_env("DATABASE_URL") ||

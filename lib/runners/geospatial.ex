@@ -118,6 +118,119 @@ defmodule Runners.Geospatial do
 
   def record_location(%User{}, _lat, _lng, _opts), do: {:error, :forbidden}
 
+  @max_batch 500
+
+  @doc """
+  Stores GPS pings a runner queued while offline.
+
+  Pings tied to one of the runner's errands are kept as that errand's trail.
+  The newest ping becomes the runner's current position when it is fresher
+  than the stored one. Invalid pings are skipped so one bad point can't block
+  the queue.
+  """
+  def record_batch(%User{role: :runner} = user, pings)
+      when is_list(pings) and length(pings) <= @max_batch do
+    now = DateTime.utc_now() |> DateTime.truncate(:second)
+
+    parsed =
+      pings
+      |> Enum.flat_map(&parse_ping(&1, now))
+      |> Enum.sort_by(& &1.recorded_at, DateTime)
+
+    task_ids = parsed |> Enum.map(& &1.task_id) |> Enum.reject(&is_nil/1) |> Enum.uniq()
+
+    tasks =
+      from(t in Runners.Tasks.Task, where: t.id in ^task_ids and t.runner_id == ^user.id)
+      |> Repo.all()
+      |> Map.new(&{&1.id, &1})
+
+    rows =
+      for %{task_id: task_id} = ping <- parsed, Map.has_key?(tasks, task_id) do
+        %{
+          id: Ecto.UUID.generate(),
+          task_id: task_id,
+          runner_id: user.id,
+          lat: ping.lat,
+          lng: ping.lng,
+          recorded_at: ping.recorded_at
+        }
+      end
+
+    {stored, _} =
+      Repo.insert_all(Runners.Geospatial.LocationPing, rows,
+        on_conflict: :nothing,
+        conflict_target: [:task_id, :recorded_at]
+      )
+
+    latest = List.last(parsed)
+    applied = if latest, do: apply_latest(user, latest), else: false
+
+    live =
+      for {task_id, task} <- tasks,
+          Runners.Tasks.active?(task),
+          ping = parsed |> Enum.filter(&(&1.task_id == task_id)) |> List.last(),
+          applied and ping == latest do
+        {task_id, ping}
+      end
+
+    {:ok, %{accepted: length(parsed), stored: stored, live: live}}
+  end
+
+  def record_batch(%User{role: :runner}, _pings), do: {:error, :invalid_coordinates}
+  def record_batch(%User{}, _pings), do: {:error, :forbidden}
+
+  defp parse_ping(%{} = ping, now) do
+    with {:ok, %{lat: lat, lng: lng}} <- Point.parse(ping),
+         at when is_binary(at) <- ping["recorded_at"],
+         {:ok, recorded_at, _} <- DateTime.from_iso8601(at),
+         recorded_at = DateTime.truncate(recorded_at, :second),
+         true <- DateTime.diff(now, recorded_at) <= 86_400 do
+      recorded_at = if DateTime.compare(recorded_at, now) == :gt, do: now, else: recorded_at
+
+      task_id =
+        case Ecto.UUID.cast(ping["task_id"]) do
+          {:ok, id} -> id
+          :error -> nil
+        end
+
+      [%{lat: lat, lng: lng, recorded_at: recorded_at, task_id: task_id}]
+    else
+      _ -> []
+    end
+  end
+
+  defp parse_ping(_ping, _now), do: []
+
+  defp apply_latest(user, ping) do
+    case profile_for(user) do
+      %RunnerProfile{last_location_update: last} = profile
+      when is_nil(last) ->
+        save_latest(user, profile, ping)
+
+      %RunnerProfile{last_location_update: last} = profile ->
+        if DateTime.compare(ping.recorded_at, last) == :gt,
+          do: save_latest(user, profile, ping),
+          else: false
+
+      nil ->
+        false
+    end
+  end
+
+  defp save_latest(user, profile, ping) do
+    cache_ping(user.id, ping)
+
+    profile
+    |> RunnerProfile.changeset(%{
+      current_lat: ping.lat,
+      current_lng: ping.lng,
+      last_location_update: ping.recorded_at
+    })
+    |> Repo.update!()
+
+    true
+  end
+
   @doc "The freshest known position of a runner, or nil."
   def latest_location(user_id) do
     cached_location(user_id) || stored_location(user_id)

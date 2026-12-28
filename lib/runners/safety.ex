@@ -266,27 +266,50 @@ defmodule Runners.Safety do
 
   @doc "The limited view a friend or family member sees from a shared link."
   def shared_trip(token) when is_binary(token) do
-    with %Task{} = task <- Repo.get_by(Task, share_token: token),
-         true <- sharing?(task) do
-      runner = Repo.get!(User, task.runner_id)
-      verification = summary_for(runner.id)
+    case Repo.get_by(Task, share_token: token) do
+      %Task{} = task ->
+        if sharing?(task),
+          do: {:ok, trip_view(task, task.share_expires_at)},
+          else: {:error, :not_found}
 
-      {:ok,
-       %{
-         title: task.title,
-         status: task.status,
-         runner_name: runner.full_name |> String.split(" ", trim: true) |> List.first(),
-         runner_verified: runner.is_verified,
-         vehicle: approved_vehicle(verification),
-         pickup: Point.from_coords(task.pickup_lat, task.pickup_lng),
-         dropoff: Point.from_coords(task.dropoff_lat, task.dropoff_lng),
-         dropoff_address: task.dropoff_address,
-         runner_location: Geospatial.latest_location(runner.id),
-         expires_at: task.share_expires_at
-       }}
-    else
-      _ -> {:error, :not_found}
+      nil ->
+        recipient_trip(token)
     end
+  end
+
+  # Recipient links stay readable for an hour after the errand ends.
+  defp recipient_trip(token) do
+    case Repo.get_by(Task, recipient_token: token) do
+      %Task{runner_id: runner_id} = task when is_binary(runner_id) ->
+        ended_recently =
+          task.status in [:completed, :cancelled] and
+            DateTime.diff(DateTime.utc_now(), task.updated_at) < 3600
+
+        if Tasks.active?(task) or ended_recently,
+          do: {:ok, trip_view(task, nil)},
+          else: {:error, :not_found}
+
+      _ ->
+        {:error, :not_found}
+    end
+  end
+
+  defp trip_view(task, expires_at) do
+    runner = Repo.get!(User, task.runner_id)
+    verification = summary_for(runner.id)
+
+    %{
+      title: task.title,
+      status: task.status,
+      runner_name: runner.full_name |> String.split(" ", trim: true) |> List.first(),
+      runner_verified: runner.is_verified,
+      vehicle: approved_vehicle(verification),
+      pickup: Point.from_coords(task.pickup_lat, task.pickup_lng),
+      dropoff: Point.from_coords(task.dropoff_lat, task.dropoff_lng),
+      dropoff_address: task.dropoff_address,
+      runner_location: if(Tasks.active?(task), do: Geospatial.latest_location(runner.id)),
+      expires_at: expires_at
+    }
   end
 
   defp approved_vehicle(%Verification{status: :approved, vehicle: vehicle}), do: vehicle
