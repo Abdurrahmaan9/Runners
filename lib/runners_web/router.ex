@@ -52,12 +52,21 @@ defmodule RunnersWeb.Router do
     post "/runners/me/locations", RunnerController, :update_locations
     get "/runners/nearby", RunnerController, :nearby
 
+    post "/pricing/quote", TaskController, :price_quote
     resources "/tasks", TaskController, except: [:new, :edit]
     post "/tasks/:id/accept", TaskController, :accept
+    post "/tasks/:id/offers", TaskController, :counter
+    post "/tasks/:id/offers/:offer_id/accept", TaskController, :accept_offer
+    delete "/tasks/:id/offers/:offer_id", TaskController, :drop_offer
+    post "/tasks/:id/tip", TaskController, :tip
     post "/tasks/:id/status", TaskController, :update_status
     post "/tasks/:id/cancel", TaskController, :cancel
     get "/tasks/:id/media/:kind", TaskController, :media
     post "/tasks/:id/proofs/:kind", TaskController, :proof
+    post "/tasks/:id/queue", TaskController, :queue
+    get "/schedules", ScheduleController, :index
+    patch "/schedules/:id", ScheduleController, :update
+    delete "/schedules/:id", ScheduleController, :delete
     get "/tasks/:id/handover", TaskController, :handover
     post "/tasks/:id/handover/reset", TaskController, :reset_handover
     get "/tasks/:id/recipient", TaskController, :recipient

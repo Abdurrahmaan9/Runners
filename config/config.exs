@@ -48,7 +48,9 @@ config :phoenix, :filter_parameters, [
   "handover_pin",
   "nrc_",
   "selfie",
-  "recipient_phone"
+  "recipient_phone",
+  "topup_account",
+  "topup_reference"
 ]
 
 # Import environment specific config. This must remain at the bottom

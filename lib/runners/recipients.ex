@@ -125,6 +125,32 @@ defmodule Runners.Recipients do
     title = String.slice(task.title, 0, 60)
     link = link(task)
 
+    case {task.task_type, status} do
+      {:queue_sitting, :runner_arrived} ->
+        "Runner: #{runner} has arrived for \"#{title}\". Follow it here: #{link}"
+
+      {:queue_sitting, :in_progress} ->
+        "Runner: #{runner} is waiting in the queue for \"#{title}\". " <>
+          "Give code #{task.handover_pin} when you take over. Follow it here: #{link}"
+
+      {:queue_sitting, :completed} ->
+        "Runner: \"#{title}\" is done."
+
+      {:top_up, :runner_arrived} ->
+        "Runner: #{runner} is at the top-up point for \"#{title}\". Follow it here: #{link}"
+
+      {:top_up, :in_progress} ->
+        "Runner: #{runner} bought the top-up for \"#{title}\". Follow it here: #{link}"
+
+      {:top_up, :completed} ->
+        "Runner: \"#{title}\" is done."
+
+      _ ->
+        default_message(task, status, runner, sender, title, link)
+    end
+  end
+
+  defp default_message(task, status, runner, sender, title, link) do
     case status do
       :assigned ->
         "Runner: #{runner} accepted \"#{title}\" from #{sender}. Follow it here: #{link}"

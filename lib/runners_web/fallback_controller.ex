@@ -180,6 +180,91 @@ defmodule RunnersWeb.FallbackController do
     )
   end
 
+  def call(conn, {:error, :over_budget}) do
+    render_error(conn, :unprocessable_entity, "OVER_BUDGET", "That is over the budget cap")
+  end
+
+  def call(conn, {:error, :invalid_amount}) do
+    render_error(conn, :unprocessable_entity, "VALIDATION_ERROR", "Enter the amount spent")
+  end
+
+  def call(conn, {:error, :invalid_reference}) do
+    render_error(
+      conn,
+      :unprocessable_entity,
+      "VALIDATION_ERROR",
+      "The token or reference must be 80 characters or fewer"
+    )
+  end
+
+  def call(conn, {:error, :invalid_queue}) do
+    render_error(
+      conn,
+      :unprocessable_entity,
+      "VALIDATION_ERROR",
+      "People ahead must be a whole number from 0 to 1000"
+    )
+  end
+
+  def call(conn, {:error, :invalid_repeat}) do
+    render_error(
+      conn,
+      :unprocessable_entity,
+      "VALIDATION_ERROR",
+      "Repeat must be daily, weekly, biweekly, or monthly"
+    )
+  end
+
+  def call(conn, {:error, :too_many_schedules}) do
+    render_error(conn, :conflict, "CONFLICT", "You can have up to 20 repeating errands")
+  end
+
+  def call(conn, {:error, :not_open_yet}) do
+    render_error(conn, :conflict, "NOT_OPEN_YET", "This errand is scheduled for later")
+  end
+
+  def call(conn, {:error, :price_changed}) do
+    render_error(conn, :conflict, "PRICE_CHANGED", "The price changed. Check the new price")
+  end
+
+  def call(conn, {:error, :invalid_price}) do
+    render_error(conn, :unprocessable_entity, "VALIDATION_ERROR", "Enter an amount in kwacha")
+  end
+
+  def call(conn, {:error, :not_negotiable}) do
+    render_error(
+      conn,
+      :conflict,
+      "NOT_NEGOTIABLE",
+      "Counter offers are only for errands with the requester's own price"
+    )
+  end
+
+  def call(conn, {:error, :invalid_counter}) do
+    render_error(
+      conn,
+      :unprocessable_entity,
+      "INVALID_COUNTER",
+      "Counter with a price above the offer and within the allowed range"
+    )
+  end
+
+  def call(conn, {:error, :too_many_offers}) do
+    render_error(conn, :conflict, "CONFLICT", "This errand already has many counter offers")
+  end
+
+  def call(conn, {:error, :offer_gone}) do
+    render_error(conn, :conflict, "OFFER_GONE", "That counter offer is no longer available")
+  end
+
+  def call(conn, {:error, :already_tipped}) do
+    render_error(conn, :conflict, "ALREADY_TIPPED", "You already tipped for this errand")
+  end
+
+  def call(conn, {:error, :invalid_tip}) do
+    render_error(conn, :unprocessable_entity, "INVALID_TIP", "That tip is too high")
+  end
+
   defp render_error(conn, status, code, message) do
     conn
     |> put_status(status)

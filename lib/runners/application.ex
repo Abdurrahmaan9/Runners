@@ -16,7 +16,7 @@ defmodule Runners.Application do
       {Task.Supervisor, name: Runners.TaskSupervisor}
     ]
 
-    children = children ++ redis_child() ++ [RunnersWeb.Endpoint]
+    children = children ++ redis_child() ++ [RunnersWeb.Endpoint] ++ schedule_child()
 
     # See https://elixir.hexdocs.pm/Supervisor.html
     # for other strategies and supported options
@@ -30,6 +30,12 @@ defmodule Runners.Application do
   def config_change(changed, _new, removed) do
     RunnersWeb.Endpoint.config_change(changed, removed)
     :ok
+  end
+
+  defp schedule_child do
+    if Application.get_env(:runners, :schedule_worker, true),
+      do: [Runners.Schedules.Worker],
+      else: []
   end
 
   defp redis_child do

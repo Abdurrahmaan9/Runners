@@ -53,9 +53,63 @@ defmodule RunnersWeb.TaskController do
     end
   end
 
-  def accept(conn, %{"id" => id}) do
-    with {:ok, task} <- Tasks.accept_task(id, current_user(conn)) do
+  def accept(conn, %{"id" => id} = params) do
+    with {:ok, task} <- Tasks.accept_task(id, current_user(conn), params["price"]) do
       Realtime.broadcast_task_updated(task)
+      render(conn, :show, task: task)
+    end
+  end
+
+  def price_quote(conn, params) do
+    with {:ok, quoted} <- Tasks.quote_price(params) do
+      json(conn, %{data: RunnersWeb.TaskJSON.price_quote(quoted)})
+    end
+  end
+
+  def counter(conn, %{"id" => id} = params) do
+    user = current_user(conn)
+
+    with {:ok, task} <- Tasks.fetch_task(id),
+         :ok <- ensure_visible(task, user),
+         {:ok, task, offer} <- Tasks.counter_offer(task, user, params["amount"]) do
+      Realtime.broadcast_price_event(task, task.requester_id, "counter_offer", offer.amount,
+        runner_name: user.full_name
+      )
+
+      render(conn, :show, task: task)
+    end
+  end
+
+  def accept_offer(conn, %{"id" => id, "offer_id" => offer_id} = params) do
+    with {:ok, task} <- Tasks.fetch_task(id),
+         {:ok, task} <- Tasks.accept_offer(task, current_user(conn), offer_id, params["amount"]) do
+      Realtime.broadcast_task_updated(task, quiet: true)
+      Realtime.broadcast_price_event(task, task.runner_id, "offer_accepted", task.estimated_cost)
+      render(conn, :show, task: task)
+    end
+  end
+
+  def drop_offer(conn, %{"id" => id, "offer_id" => offer_id}) do
+    user = current_user(conn)
+
+    with {:ok, task} <- Tasks.fetch_task(id),
+         :ok <- ensure_visible(task, user),
+         {:ok, task, offer} <- Tasks.drop_offer(task, user, offer_id) do
+      if offer.status == :declined do
+        Realtime.broadcast_price_event(task, offer.runner_id, "offer_declined", offer.amount)
+      else
+        Realtime.broadcast_task_updated(task, quiet: true)
+      end
+
+      render(conn, :show, task: task)
+    end
+  end
+
+  def tip(conn, %{"id" => id} = params) do
+    with {:ok, task} <- Tasks.fetch_task(id),
+         {:ok, task} <- Tasks.tip(task, current_user(conn), params["amount"]) do
+      Realtime.broadcast_task_updated(task, quiet: true)
+      Realtime.broadcast_price_event(task, task.runner_id, "tip", task.tip_amount)
       render(conn, :show, task: task)
     end
   end
@@ -103,6 +157,14 @@ defmodule RunnersWeb.TaskController do
   def proof(conn, %{"id" => id, "kind" => kind} = params) do
     with {:ok, task} <- Tasks.fetch_task(id),
          {:ok, task} <- Tasks.put_proof(task, current_user(conn), kind, params) do
+      Realtime.broadcast_task_updated(task, quiet: true)
+      render(conn, :show, task: task)
+    end
+  end
+
+  def queue(conn, %{"id" => id} = params) do
+    with {:ok, task} <- Tasks.fetch_task(id),
+         {:ok, task} <- Tasks.update_queue(task, current_user(conn), params["queue_ahead"]) do
       Realtime.broadcast_task_updated(task, quiet: true)
       render(conn, :show, task: task)
     end

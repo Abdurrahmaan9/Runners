@@ -12,7 +12,7 @@ defmodule RunnersWeb.Realtime do
   require Logger
 
   def broadcast_posted_task(task) do
-    case origin(task) do
+    case if(Runners.Schedules.open?(task), do: origin(task)) do
       {lat, lng} ->
         radius = Application.get_env(:runners, :dispatch_radius_meters, 5_000)
         payload = %{task: TaskJSON.data(task)}
@@ -29,7 +29,9 @@ defmodule RunnersWeb.Realtime do
   end
 
   def broadcast_task_updated(task, opts \\ []) do
-    payload = %{task: TaskJSON.data(task), quiet: Keyword.get(opts, :quiet, false)}
+    # Only the requester and the assigned runner listen on these topics.
+    viewer = %Runners.Accounts.User{id: task.requester_id, role: :requester}
+    payload = %{task: TaskJSON.data(task, viewer), quiet: Keyword.get(opts, :quiet, false)}
     Endpoint.broadcast("task_tracking:#{task.id}", "task_updated", payload)
     Endpoint.broadcast("task_dispatch:#{task.requester_id}", "task_updated", payload)
 
@@ -37,6 +39,24 @@ defmodule RunnersWeb.Realtime do
       Endpoint.broadcast("task_dispatch:#{task.runner_id}", "task_updated", payload)
     end
 
+    :ok
+  end
+
+  @doc "Tells one person about a counter offer, its answer, or a tip."
+  def broadcast_price_event(task, user_id, kind, amount, opts \\ []) do
+    viewer = %Runners.Accounts.User{id: user_id, role: :runner}
+
+    payload = %{
+      task: TaskJSON.data(task, viewer),
+      quiet: false,
+      price_event: %{
+        kind: kind,
+        amount: Decimal.to_string(amount, :normal),
+        runner_name: Keyword.get(opts, :runner_name)
+      }
+    }
+
+    Endpoint.broadcast("task_dispatch:#{user_id}", "task_updated", payload)
     :ok
   end
 

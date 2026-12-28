@@ -78,6 +78,14 @@ Send the token as `Authorization: Bearer <token>`.
 | POST, DELETE | `/api/tasks/:id/share` | Create or revoke a live tracking link |
 | GET | `/track/:token`, `/api/share/:token` | Public live tracking page and its data |
 | GET, PATCH | `/api/tasks/:id/recipient` | The requester's SMS or WhatsApp recipient and update history |
+| POST | `/api/tasks/:id/queue` | `{"queue_ahead": 5}` from the runner waiting in a queue |
+| POST | `/api/pricing/quote` | The fixed price for a `task_type` and its locations |
+| POST | `/api/tasks/:id/offers` | `{"amount": 80}` a runner's counter offer |
+| POST | `/api/tasks/:id/offers/:offer_id/accept` | The requester accepts a counter offer |
+| DELETE | `/api/tasks/:id/offers/:offer_id` | The requester declines, or the runner withdraws, a counter offer |
+| POST | `/api/tasks/:id/tip` | `{"amount": 10}` from the requester after completion |
+| GET | `/api/schedules` | The user's repeating errands |
+| PATCH, DELETE | `/api/schedules/:id` | `{"active": false}` pauses a repeat; DELETE stops it |
 | GET, POST | `/api/runners/me/verification` | Runner verification status and submission |
 | POST | `/api/runners/me/sos` | Raise an SOS alert |
 | GET | `/api/admin/verifications` | Verification queue |
@@ -115,6 +123,23 @@ Location pings are written to Redis immediately (`runner:location:<user_id>`, 12
 - `PUBLIC_URL` overrides the base of links in messages.
 - `POST /api/tasks/:id/status` with `"replay": true` succeeds when that change was already applied, so a queued change can be retried safely. Re-sending the same proof photo is also safe.
 - Queued GPS pings up to 24 hours old are stored as the errand's trail. The newest one updates the runner's live position.
+
+### Errand types and schedules
+
+- `store_pickup` (buy and deliver) takes a `budget_cap`. When one is set, the `proof_receipt` upload needs an `amount_spent` within it.
+- `delivery` takes `item_kind` (`document` or `parcel`) and, for documents, `return_signed`.
+- `queue_sitting` takes `queue_place` (`bank`, `zra`, `immigration`, `clinic`, `utility`, `other`) and an optional `max_wait_minutes`. It needs a `proof_pickup` photo of the queue and the handover code.
+- `top_up` takes `topup_kind` (`electricity` or `airtime`), `topup_account`, `topup_amount`, and for airtime `topup_provider` (`airtel`, `mtn`, `zamtel`). The account is masked until a runner accepts. It needs only a `proof_receipt`, which can carry a `topup_reference`, and no handover code.
+- `scheduled_for` is an ISO 8601 time up to 90 days ahead. Runners see the errand 2 hours before that time.
+- `repeat` on a new errand (`daily`, `weekly`, `biweekly`, `monthly`) starts a series. A worker checks every minute and creates each occurrence 2 hours before its time.
+
+### Pricing
+
+- `pricing_mode: "fixed"` uses the price from `Runners.Pricing`. It is a base for the task type plus K5 per km of estimated road distance (straight line × 1.3), rounded up to K5. Bases: delivery K20, buy and deliver K30, home chore K50, queue-sitting K20 plus K20 per hour of maximum wait, top-up K15. If `estimated_cost` is sent and differs, the API answers `PRICE_CHANGED`.
+- `pricing_mode: "offer"` takes the requester's `estimated_cost`, from half to three times the fixed price.
+- Verified runners can counter an offer above the offered price. A counter offer lasts 15 minutes. Accepting one assigns that runner at the countered price.
+- `POST /api/tasks/:id/accept` accepts an optional `price` and refuses with `PRICE_CHANGED` if the price has moved.
+- The requester can add one tip after completion, up to K500 or the errand price, whichever is higher.
 
 ### Channels
 
