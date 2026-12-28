@@ -51,6 +51,15 @@ defmodule RunnersWeb.Router do
     post "/runners/me/location", RunnerController, :update_location
     post "/runners/me/locations", RunnerController, :update_locations
     get "/runners/nearby", RunnerController, :nearby
+    get "/runners/me/earnings", GrowthController, :earnings
+    get "/runners/me/busy-areas", GrowthController, :busy_areas
+    patch "/runners/me/community", GrowthController, :community
+
+    get "/me/business", GrowthController, :business
+    patch "/me/business", GrowthController, :set_business
+    delete "/me/business", GrowthController, :clear_business
+    get "/me/referrals", GrowthController, :referrals
+    post "/me/referrals", GrowthController, :redeem
 
     post "/pricing/quote", TaskController, :price_quote
     resources "/tasks", TaskController, except: [:new, :edit]

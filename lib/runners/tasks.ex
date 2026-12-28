@@ -26,7 +26,15 @@ defmodule Runners.Tasks do
     |> Repo.all()
     |> Repo.preload([:requester, :runner])
     |> Pricing.load_offers()
+    |> prefer_group(user, opts[:status])
   end
+
+  # Errands that ask for this runner's group come first.
+  defp prefer_group(tasks, %User{role: :runner, runner_kind: kind}, :posted)
+       when kind in [:student, :community],
+       do: Enum.sort_by(tasks, &(&1.preferred_runner_kind != kind))
+
+  defp prefer_group(tasks, _user, _status), do: tasks
 
   def fetch_task(id) do
     with {:ok, uuid} <- Ecto.UUID.cast(id),
@@ -43,7 +51,7 @@ defmodule Runners.Tasks do
          {:ok, repeat} <- parse_repeat(attrs["repeat"]) do
       changeset =
         %Task{}
-        |> Task.changeset(attrs, media)
+        |> Task.changeset(attrs, media, business: User.business?(requester))
         |> Ecto.Changeset.put_change(:requester_id, requester.id)
         |> Ecto.Changeset.put_change(:status, :posted)
         |> mark_dispatched()
@@ -102,7 +110,8 @@ defmodule Runners.Tasks do
       true ->
         with {:ok, attrs} <- put_locations(attrs, ["pickup_location", "dropoff_location"]),
              {:ok, attrs, media} <- Media.take_changes(attrs) do
-          changeset = task |> Task.changeset(attrs, media) |> reschedule()
+          changeset =
+            task |> Task.changeset(attrs, media, business: User.business?(user)) |> reschedule()
 
           Repo.transaction(fn ->
             status =
@@ -155,7 +164,7 @@ defmodule Runners.Tasks do
   defp drop_stale_offers(other, _changeset), do: other
 
   @doc "The fixed price for an errand that hasn't been posted yet."
-  def quote_price(attrs) do
+  def quote_price(attrs, user \\ nil) do
     with {:ok, attrs} <- put_locations(attrs, ["pickup_location", "dropoff_location"]) do
       attrs =
         attrs
@@ -163,10 +172,11 @@ defmodule Runners.Tasks do
                        max_wait_minutes item_kind return_signed queue_place))
         |> Map.put("pricing_mode", "fixed")
 
-      changeset = Task.changeset(%Task{}, attrs)
+      business = match?(%User{}, user) and User.business?(user)
+      changeset = Task.changeset(%Task{}, attrs, [], business: business)
       task = Ecto.Changeset.apply_changes(changeset)
 
-      case Pricing.price_for(task) do
+      case Pricing.price_for(task, business: business) do
         nil -> {:error, :invalid_price}
         quoted -> {:ok, quoted}
       end
@@ -314,7 +324,7 @@ defmodule Runners.Tasks do
          :ok <- ensure_handover(task, new_status, pin) do
       changes =
         if new_status == :completed,
-          do: [status: new_status, share_token: nil, share_expires_at: nil],
+          do: [status: new_status, share_token: nil, share_expires_at: nil, completed_at: now()],
           else: [status: new_status]
 
       task
@@ -335,6 +345,7 @@ defmodule Runners.Tasks do
 
   defp notify_recipient({:ok, task} = result) do
     Runners.Recipients.notify(task)
+    Runners.Growth.reward_referrals(task)
     result
   end
 

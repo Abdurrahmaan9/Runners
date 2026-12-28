@@ -22,7 +22,23 @@ defmodule RunnersWeb.UserJSON do
       is_verified: user.is_verified,
       blocked: user.blocked,
       inserted_at: user.inserted_at,
+      runner_kind: user.runner_kind,
+      runner_group: user.runner_group,
+      availability: user.availability || [],
+      business: business(user),
       runner_profile: profile(user.runner_profile)
+    }
+  end
+
+  defp business(%User{business_name: nil}), do: nil
+
+  defp business(user) do
+    %{
+      name: user.business_name,
+      kind: user.business_kind,
+      address: user.business_address,
+      landmark: user.business_landmark,
+      location: Point.from_coords(user.business_lat, user.business_lng)
     }
   end
 

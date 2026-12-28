@@ -265,6 +265,24 @@ defmodule RunnersWeb.FallbackController do
     render_error(conn, :unprocessable_entity, "INVALID_TIP", "That tip is too high")
   end
 
+  def call(conn, {:error, :invalid_referral}) do
+    render_error(
+      conn,
+      :unprocessable_entity,
+      "INVALID_REFERRAL",
+      "That referral code was not found"
+    )
+  end
+
+  def call(conn, {:error, :referral_closed}) do
+    render_error(
+      conn,
+      :conflict,
+      "REFERRAL_CLOSED",
+      "A referral code can only be added once, before your first finished errand"
+    )
+  end
+
   defp render_error(conn, status, code, message) do
     conn
     |> put_status(status)

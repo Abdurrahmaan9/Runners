@@ -75,6 +75,10 @@ defmodule Runners.Tasks.Task do
     field :distance_km, :float
     field :tip_amount, :decimal
     field :tipped_at, :utc_datetime
+    field :completed_at, :utc_datetime
+    field :preferred_runner_kind, Ecto.Enum, values: [:student, :community]
+    field :order_reference, :string
+    field :business_discount, :decimal
 
     has_many :price_offers, Runners.Pricing.PriceOffer
     belongs_to :requester, User
@@ -102,6 +106,7 @@ defmodule Runners.Tasks.Task do
       :dropoff_lng,
       :estimated_cost,
       :pricing_mode,
+      :preferred_runner_kind,
       :pickup_landmark,
       :dropoff_landmark,
       :recipient_name,
@@ -117,6 +122,8 @@ defmodule Runners.Tasks.Task do
       @all_kind_fields ++
         [
           :scheduled_for,
+          :preferred_runner_kind,
+          :order_reference,
           :title,
           :description,
           :task_type,
@@ -160,6 +167,8 @@ defmodule Runners.Tasks.Task do
     |> validate_length(:description, max: 5_000)
     |> validate_length(:pickup_address, min: 3, max: 300)
     |> validate_length(:dropoff_address, min: 3, max: 300)
+    |> update_change(:order_reference, &trim/1)
+    |> validate_length(:order_reference, max: 60)
     |> validate_length(:pickup_landmark, max: 200)
     |> validate_length(:dropoff_landmark, max: 200)
     |> validate_number(:estimated_cost,

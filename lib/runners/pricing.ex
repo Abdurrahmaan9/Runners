@@ -32,8 +32,13 @@ defmodule Runners.Pricing do
   @max_offers 10
   @min_tip_cap 500
 
-  @doc "The fixed price and offer range for an errand."
-  def price_for(%Task{task_type: type} = task) when is_map_key(@rates, type) do
+  @doc """
+  The fixed price and offer range for an errand. Business accounts get about
+  20% off deliveries.
+  """
+  def price_for(task, opts \\ [])
+
+  def price_for(%Task{task_type: type} = task, opts) when is_map_key(@rates, type) do
     {base, per_km} = @rates[type]
     tenths_km = distance_tenths(task)
 
@@ -43,11 +48,18 @@ defmodule Runners.Pricing do
         else: 0
 
     tenths = base * 10 + per_km * tenths_km + wait
-    price = div(tenths + 49, 50) * 5
+    standard = div(tenths + 49, 50) * 5
+
+    price =
+      if type == :delivery and Keyword.get(opts, :business, false),
+        do: max(15, div(standard * 4, 25) * 5),
+        else: standard
+
     minimum = max(10, div(price + 9, 10) * 5)
 
     %{
       price: money(price),
+      discount: money(standard - price),
       base: money(base),
       distance_km: if(per_km > 0, do: tenths_km / 10),
       min_offer: money(minimum),
@@ -55,7 +67,7 @@ defmodule Runners.Pricing do
     }
   end
 
-  def price_for(_task), do: nil
+  def price_for(_task, _opts), do: nil
 
   defp distance_tenths(%Task{task_type: type} = task) when type in [:delivery, :store_pickup] do
     with a when is_number(a) <- task.pickup_lat,
@@ -99,7 +111,7 @@ defmodule Runners.Pricing do
     given = attrs["estimated_cost"]
     task = Ecto.Changeset.apply_changes(changeset)
 
-    case {mode, price_for(task)} do
+    case {mode, price_for(task, opts)} do
       {_, nil} ->
         changeset
 
@@ -112,16 +124,23 @@ defmodule Runners.Pricing do
           |> put_change(:fixed_price, quoted.price)
           |> put_change(:distance_km, quoted.distance_km)
 
-        case mode do
-          "fixed" ->
-            fixed(changeset, quoted, given, repeat?)
+        changeset =
+          case mode do
+            "fixed" ->
+              fixed(changeset, quoted, given, repeat?)
 
-          "offer" ->
-            offer(changeset, quoted, repeat?)
+            "offer" ->
+              offer(changeset, quoted, repeat?)
 
-          _ ->
-            legacy(changeset, quoted)
-        end
+            _ ->
+              legacy(changeset, quoted)
+          end
+
+        discount =
+          if get_field(changeset, :pricing_mode) == :fixed and Decimal.gt?(quoted.discount, 0),
+            do: quoted.discount
+
+        put_change(changeset, :business_discount, discount)
     end
   end
 

@@ -61,7 +61,7 @@ defmodule RunnersWeb.TaskController do
   end
 
   def price_quote(conn, params) do
-    with {:ok, quoted} <- Tasks.quote_price(params) do
+    with {:ok, quoted} <- Tasks.quote_price(params, current_user(conn)) do
       json(conn, %{data: RunnersWeb.TaskJSON.price_quote(quoted)})
     end
   end

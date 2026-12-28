@@ -25,7 +25,12 @@ defmodule Runners.Accounts do
       end
 
     Repo.transaction(fn ->
-      case %User{} |> changeset_fun.(attrs) |> Repo.insert() do
+      result =
+        with {:ok, user} <- %User{} |> changeset_fun.(attrs) |> Repo.insert() do
+          Runners.Growth.on_signup(user, attrs)
+        end
+
+      case result do
         {:ok, user} ->
           maybe_create_runner_profile(user)
           user = Repo.preload(user, :runner_profile)
@@ -40,8 +45,8 @@ defmodule Runners.Accounts do
 
           user
 
-        {:error, changeset} ->
-          Repo.rollback(changeset)
+        {:error, reason} ->
+          Repo.rollback(reason)
       end
     end)
   end

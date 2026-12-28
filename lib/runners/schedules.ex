@@ -148,7 +148,7 @@ defmodule Runners.Schedules do
         requester = Repo.get(User, schedule.requester_id)
 
         due? = requester && !requester.blocked && DateTime.diff(now, at) <= @grace_seconds
-        active = if due?, do: insert_occurrence(schedule, at) == :ok, else: true
+        active = if due?, do: insert_occurrence(schedule, at, requester) == :ok, else: true
         after_at = if DateTime.compare(at, now) == :gt, do: at, else: now
         next_at = Schedule.following(schedule.frequency, schedule.starts_at, after_at)
 
@@ -159,17 +159,17 @@ defmodule Runners.Schedules do
     end)
   end
 
-  defp insert_occurrence(schedule, at) do
+  defp insert_occurrence(schedule, at, requester) do
     if Repo.exists?(
          from t in Task, where: t.schedule_id == ^schedule.id and t.scheduled_for == ^at
        ) do
       :ok
     else
-      do_insert_occurrence(schedule, at)
+      do_insert_occurrence(schedule, at, requester)
     end
   end
 
-  defp do_insert_occurrence(schedule, at) do
+  defp do_insert_occurrence(schedule, at, requester) do
     media =
       [
         {:dropoff_photo, schedule.dropoff_photo, %{}},
@@ -188,7 +188,10 @@ defmodule Runners.Schedules do
 
     changeset =
       %Task{}
-      |> Task.changeset(schedule.template, media, repeat: true)
+      |> Task.changeset(schedule.template, media,
+        repeat: true,
+        business: User.business?(requester)
+      )
       |> Ecto.Changeset.put_change(:requester_id, schedule.requester_id)
       |> Ecto.Changeset.put_change(:status, :posted)
       |> Ecto.Changeset.put_change(:schedule_id, schedule.id)

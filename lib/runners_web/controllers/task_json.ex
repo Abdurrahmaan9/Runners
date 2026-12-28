@@ -59,6 +59,10 @@ defmodule RunnersWeb.TaskJSON do
           do: format_cost(Pricing.max_tip(task))
         ),
       price_offers: offers(task, viewer),
+      business_discount: format_cost(task.business_discount),
+      preferred_runner_kind: task.preferred_runner_kind,
+      order_reference: task.order_reference,
+      completed_at: task.completed_at,
       pickup_landmark: task.pickup_landmark,
       dropoff_landmark: task.dropoff_landmark,
       dropoff_photo_version: task.dropoff_photo_version,
@@ -92,6 +96,7 @@ defmodule RunnersWeb.TaskJSON do
   def price_quote(quoted) do
     %{
       price: format_cost(quoted.price),
+      discount: format_cost(quoted.discount),
       base: format_cost(quoted.base),
       distance_km: quoted.distance_km,
       min_offer: format_cost(quoted.min_offer),
@@ -127,7 +132,14 @@ defmodule RunnersWeb.TaskJSON do
   defp mask(account), do: "••••" <> String.slice(account, -3, 3)
 
   defp party(%User{} = user) do
-    %{id: user.id, full_name: user.full_name, is_verified: user.is_verified}
+    %{
+      id: user.id,
+      full_name: user.full_name,
+      is_verified: user.is_verified,
+      runner_kind: if(user.role == :runner, do: user.runner_kind),
+      runner_group: if(user.role == :runner, do: user.runner_group),
+      business_name: user.business_name
+    }
   end
 
   defp party(%Ecto.Association.NotLoaded{}), do: nil

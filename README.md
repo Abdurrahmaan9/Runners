@@ -84,6 +84,11 @@ Send the token as `Authorization: Bearer <token>`.
 | POST | `/api/tasks/:id/offers/:offer_id/accept` | The requester accepts a counter offer |
 | DELETE | `/api/tasks/:id/offers/:offer_id` | The requester declines, or the runner withdraws, a counter offer |
 | POST | `/api/tasks/:id/tip` | `{"amount": 10}` from the requester after completion |
+| GET | `/api/runners/me/earnings` | Today's and this week's earnings |
+| GET | `/api/runners/me/busy-areas?lat=&lng=` | Busy areas near a point |
+| PATCH | `/api/runners/me/community` | `runner_kind`, `runner_group`, `availability` |
+| GET, PATCH, DELETE | `/api/me/business` | Business summary, setup, or removal |
+| GET, POST | `/api/me/referrals` | Referral code and results; `{"code": "..."}` applies one |
 | GET | `/api/schedules` | The user's repeating errands |
 | PATCH, DELETE | `/api/schedules/:id` | `{"active": false}` pauses a repeat; DELETE stops it |
 | GET, POST | `/api/runners/me/verification` | Runner verification status and submission |
@@ -140,6 +145,14 @@ Location pings are written to Redis immediately (`runner:location:<user_id>`, 12
 - Verified runners can counter an offer above the offered price. A counter offer lasts 15 minutes. Accepting one assigns that runner at the countered price.
 - `POST /api/tasks/:id/accept` accepts an optional `price` and refuses with `PRICE_CHANGED` if the price has moved.
 - The requester can add one tip after completion, up to K500 or the errand price, whichever is higher.
+
+### Supply and growth
+
+- Earnings cover completed errands and tips for the Lusaka day and the week starting Monday.
+- Busy areas group the last 7 days of pickups into cells of about 1 km within 20 km.
+- Runners can set `runner_kind` to `student` or `community`. Errands with a matching `preferred_runner_kind` are listed first for them.
+- Every user has a referral code. A new user can apply one at signup (`referral_code`) or before their first finished errand. Both sides earn a recorded K10 reward when the invited user finishes an errand with someone else. Rewards are recorded only.
+- Business accounts get about 20% off fixed-price deliveries and can save a pickup spot and add an `order_reference`.
 
 ### Channels
 
