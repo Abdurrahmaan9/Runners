@@ -17,7 +17,12 @@ defmodule Runners.Application do
       Runners.Waitlist.RateLimit
     ]
 
-    children = children ++ redis_child() ++ [RunnersWeb.Endpoint] ++ schedule_child()
+    children =
+      children ++
+        redis_child() ++
+        admin_seed_child() ++
+        [RunnersWeb.Endpoint] ++
+        schedule_child()
 
     # See https://elixir.hexdocs.pm/Supervisor.html
     # for other strategies and supported options
@@ -31,6 +36,16 @@ defmodule Runners.Application do
   def config_change(changed, _new, removed) do
     RunnersWeb.Endpoint.config_change(changed, removed)
     :ok
+  end
+
+  defp admin_seed_child do
+    case Application.get_env(:runners, :admin_seed) do
+      config when is_list(config) ->
+        [{Task, fn -> Runners.Accounts.AdminSeed.run(config) end}]
+
+      _missing ->
+        []
+    end
   end
 
   defp schedule_child do

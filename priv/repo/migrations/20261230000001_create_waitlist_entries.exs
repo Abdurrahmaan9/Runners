@@ -9,7 +9,7 @@ defmodule Runners.Repo.Migrations.CreateWaitlistEntries do
       add :role, :string, null: false
       add :source, :string
 
-      timestamps(type: :utc_datetime_usec)
+      timestamps(type: :utc_datetime)
     end
 
     create unique_index(:waitlist_entries, [:contact])

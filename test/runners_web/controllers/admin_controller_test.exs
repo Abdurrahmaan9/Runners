@@ -173,6 +173,41 @@ defmodule RunnersWeb.AdminControllerTest do
     assert json_response(conn, 403)["error"]["code"] == "FORBIDDEN"
   end
 
+  test "an admin sees all and cancelled errands and one person's errands", %{conn: conn} do
+    admin = register_user!(%{role: "admin"})
+    requester = register_user!()
+    task = create_task!(requester)
+    other = create_task!(register_user!())
+    {:ok, _} = Runners.Tasks.cancel_task(other, admin)
+
+    ids = fn path ->
+      conn
+      |> login(admin)
+      |> get(path)
+      |> json_response(200)
+      |> Map.fetch!("data")
+      |> Enum.map(& &1["id"])
+    end
+
+    assert Enum.sort(ids.("/api/admin/errands?scope=all")) == Enum.sort([task.id, other.id])
+    assert ids.("/api/admin/errands?scope=cancelled") == [other.id]
+    assert ids.("/api/admin/people/#{requester.id}/errands") == [task.id]
+
+    conn = build_conn() |> login(requester) |> get("/api/admin/people/#{requester.id}/errands")
+    assert json_response(conn, 403)
+  end
+
+  test "only an admin can read the waitlist", %{conn: conn} do
+    admin = register_user!(%{role: "admin"})
+    {:ok, _} = Runners.Waitlist.join(%{"contact" => "amina@example.com", "role" => "runner"})
+
+    assert %{"data" => [%{"contact" => "amina@example.com", "contact_type" => "email"}]} =
+             conn |> login(admin) |> get(~p"/api/admin/waitlist") |> json_response(200)
+
+    conn = build_conn() |> login(register_user!()) |> get(~p"/api/admin/waitlist")
+    assert json_response(conn, 403)["error"]["code"] == "FORBIDDEN"
+  end
+
   test "a requester cannot read admin stats", %{conn: conn} do
     requester = register_user!(%{role: "requester"})
 

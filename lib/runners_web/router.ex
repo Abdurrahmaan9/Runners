@@ -62,9 +62,11 @@ defmodule RunnersWeb.Router do
     get "/admin/heatmap", AdminController, :heatmap
     get "/admin/errands", AdminController, :errands
     get "/admin/audit", AdminController, :audit
+    get "/admin/waitlist", AdminController, :waitlist
     get "/admin/people", AdminController, :people
     post "/admin/people", AdminController, :create_person
     get "/admin/people/:id", AdminController, :show_person
+    get "/admin/people/:id/errands", AdminController, :person_errands
     patch "/admin/people/:id", AdminController, :update_person
     post "/admin/people/:id/block", AdminController, :block_person
     post "/admin/people/:id/unblock", AdminController, :unblock_person

@@ -108,6 +108,14 @@ if config_env() == :prod do
 
   config :runners, :cors_origins, cors_origins
 
+  # Optional admin account for the mobile app, created at boot.
+  if System.get_env("ADMIN_PHONE") || System.get_env("ADMIN_PASSWORD") do
+    config :runners, :admin_seed,
+      phone: System.get_env("ADMIN_PHONE"),
+      password: System.get_env("ADMIN_PASSWORD"),
+      name: System.get_env("ADMIN_NAME")
+  end
+
   waitlist_admin_user =
     System.get_env("WAITLIST_ADMIN_USER") ||
       raise """

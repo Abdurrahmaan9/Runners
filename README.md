@@ -93,6 +93,9 @@ Send the token as `Authorization: Bearer <token>`.
 | PATCH, DELETE | `/api/schedules/:id` | `{"active": false}` pauses a repeat; DELETE stops it |
 | GET, POST | `/api/runners/me/verification` | Runner verification status and submission |
 | POST | `/api/runners/me/sos` | Raise an SOS alert |
+| GET | `/api/admin/errands?scope=` | `all`, `today`, `open`, `underway`, `completed`, or `cancelled` |
+| GET | `/api/admin/people/:id/errands` | Errands one person posted or ran |
+| GET | `/api/admin/waitlist` | Waitlist signups from the website |
 | GET | `/api/admin/verifications` | Verification queue |
 | GET | `/api/admin/verifications/:id` | Verification details with the NRC number |
 | GET | `/api/admin/verifications/:id/documents/:kind` | `nrc_front`, `nrc_back`, or `selfie` |
@@ -196,6 +199,18 @@ git push --force-with-lease gigalixir main
 ```
 
 The app needs `SECRET_KEY_BASE`, `GUARDIAN_SECRET_KEY`, `PHX_HOST`, and `DATABASE_URL`. `REDIS_URL` is optional. Nearby search uses latitude and longitude, so the free Gigalixir database can run these migrations.
+
+`WAITLIST_ADMIN_USER` and `WAITLIST_ADMIN_PASSWORD` are also required and protect `/admin/waitlist`.
+
+### Production admin
+
+The seeded demo accounts exist only in development. To create an admin for the mobile app in production, set `ADMIN_PHONE` and `ADMIN_PASSWORD` (at least 12 characters), and optionally `ADMIN_NAME`. Use a phone number that has no requester or runner account.
+
+```bash
+gigalixir config:set -a runner ADMIN_PHONE=971234567 ADMIN_PASSWORD='choose-a-long-password'
+```
+
+The account is created when the server starts. Changing `ADMIN_PASSWORD` later updates that admin's password.
 
 ## Tests
 

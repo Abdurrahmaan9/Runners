@@ -51,7 +51,7 @@ defmodule Runners.Admin do
 
   def heatmap(%User{}), do: {:error, :forbidden}
 
-  @errand_scopes ["today", "open", "underway", "completed"]
+  @errand_scopes ["all", "today", "open", "underway", "completed", "cancelled"]
   @people_roles ["runner", "requester"]
 
   def list_errands(%User{role: :admin}, scope) when scope in @errand_scopes do
@@ -61,12 +61,34 @@ defmodule Runners.Admin do
       |> order_by([task], desc: task.inserted_at)
       |> Repo.all()
       |> Repo.preload([:requester, :runner])
+      |> Runners.Pricing.load_offers()
 
     {:ok, tasks}
   end
 
   def list_errands(%User{role: :admin}, _scope), do: {:error, :invalid_admin_scope}
   def list_errands(%User{}, _scope), do: {:error, :forbidden}
+
+  @doc "Every errand a person posted or ran, newest first."
+  def person_errands(%User{role: :admin}, id) do
+    with {:ok, %User{id: id}} <- fetch_person(id) do
+      tasks =
+        from(task in Task,
+          where: task.requester_id == ^id or task.runner_id == ^id,
+          order_by: [desc: task.inserted_at],
+          preload: [:requester, :runner]
+        )
+        |> Repo.all()
+        |> Runners.Pricing.load_offers()
+
+      {:ok, tasks}
+    end
+  end
+
+  def person_errands(%User{}, _id), do: {:error, :forbidden}
+
+  def list_waitlist(%User{role: :admin}), do: {:ok, Runners.Waitlist.list_entries()}
+  def list_waitlist(%User{}), do: {:error, :forbidden}
 
   def list_people(%User{role: :admin}, role) when role in @people_roles do
     role_atom = String.to_existing_atom(role)
@@ -172,6 +194,12 @@ defmodule Runners.Admin do
 
   defp count_active_errands do
     Repo.one(from task in errand_query("underway"), select: count(task.id))
+  end
+
+  defp errand_query("all"), do: from(task in Task)
+
+  defp errand_query("cancelled") do
+    from task in Task, where: task.status == :cancelled
   end
 
   defp errand_query("today") do

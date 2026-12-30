@@ -47,7 +47,7 @@ defmodule RunnersWeb.FallbackController do
       conn,
       :unprocessable_entity,
       "VALIDATION_ERROR",
-      "scope must be today, open, underway, or completed"
+      "scope must be all, today, open, underway, completed, or cancelled"
     )
   end
 

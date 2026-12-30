@@ -21,6 +21,28 @@ defmodule RunnersWeb.AdminController do
     end
   end
 
+  def person_errands(conn, %{"id" => id}) do
+    with {:ok, tasks} <- Admin.person_errands(current_user(conn), id) do
+      conn
+      |> put_view(json: RunnersWeb.TaskJSON)
+      |> render(:index, tasks: tasks)
+    end
+  end
+
+  def waitlist(conn, _params) do
+    with {:ok, entries} <- Admin.list_waitlist(current_user(conn)) do
+      data =
+        Enum.map(
+          entries,
+          &Map.take(&1, [:id, :contact, :contact_type, :role, :source, :inserted_at])
+        )
+
+      conn
+      |> put_resp_header("cache-control", "no-store")
+      |> json(%{data: data})
+    end
+  end
+
   def heatmap(conn, _params) do
     with {:ok, map} <- Admin.heatmap(current_user(conn)) do
       json(conn, %{data: map})
