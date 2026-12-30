@@ -108,6 +108,22 @@ if config_env() == :prod do
 
   config :runners, :cors_origins, cors_origins
 
+  waitlist_admin_user =
+    System.get_env("WAITLIST_ADMIN_USER") ||
+      raise """
+      environment variable WAITLIST_ADMIN_USER is missing.
+      """
+
+  waitlist_admin_password =
+    System.get_env("WAITLIST_ADMIN_PASSWORD") ||
+      raise """
+      environment variable WAITLIST_ADMIN_PASSWORD is missing.
+      """
+
+  config :runners, :waitlist_admin,
+    username: waitlist_admin_user,
+    password: waitlist_admin_password
+
   config :runners, RunnersWeb.Endpoint,
     url: [host: host, port: 443, scheme: "https"],
     check_origin: if(cors_origins == :any, do: false, else: cors_origins),

@@ -35,6 +35,12 @@ config :runners, :schedule_worker, false
 config :runners, :location_sync_interval_seconds, 0
 config :runners, :redis_url, System.get_env("REDIS_URL", "redis://localhost:6379/1")
 
+config :runners, :waitlist_rate_limit, limit: 1_000, window_ms: 600_000
+
+config :runners, :waitlist_admin,
+  username: "waitlist",
+  password: "waitlist-dev"
+
 # Initialize plugs at runtime for faster test compilation
 config :phoenix, :plug_init_mode, :runtime
 

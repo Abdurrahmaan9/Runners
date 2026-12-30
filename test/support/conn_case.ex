@@ -27,6 +27,7 @@ defmodule RunnersWeb.ConnCase do
       # Import conveniences for testing with connections
       import Plug.Conn
       import Phoenix.ConnTest
+      import Phoenix.LiveViewTest
       import RunnersWeb.ConnCase
       import Runners.Fixtures
     end

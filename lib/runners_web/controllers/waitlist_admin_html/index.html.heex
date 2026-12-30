@@ -1,0 +1,42 @@
+<main class="mx-auto max-w-5xl px-5 py-10 text-ink">
+  <div class="flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <p class="text-sm font-semibold tracking-[0.18em] text-teal uppercase">
+        Admin
+      </p>
+      <h1 class="mt-2 text-3xl font-extrabold">Waitlist</h1>
+      <p class="mt-2 text-sm text-ink/70">{@count} entries</p>
+    </div>
+    <a
+      href={~p"/admin/waitlist.csv"}
+      class="rounded-button bg-amber px-4 py-3 text-sm font-extrabold text-white"
+    >
+      Export CSV
+    </a>
+  </div>
+
+  <div class="mt-8 overflow-x-auto rounded-card bg-white shadow-soft">
+    <table class="min-w-full text-left text-sm">
+      <thead class="border-b border-ink/10 text-ink/70">
+        <tr>
+          <th class="px-4 py-3 font-semibold">Contact</th>
+          <th class="px-4 py-3 font-semibold">Type</th>
+          <th class="px-4 py-3 font-semibold">Role</th>
+          <th class="px-4 py-3 font-semibold">Source</th>
+          <th class="px-4 py-3 font-semibold">Joined</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr :for={entry <- @entries} class="border-b border-ink/5">
+          <td class="px-4 py-3 font-semibold">{entry.contact}</td>
+          <td class="px-4 py-3">{entry.contact_type}</td>
+          <td class="px-4 py-3">{entry.role}</td>
+          <td class="px-4 py-3">{entry.source || "—"}</td>
+          <td class="px-4 py-3">
+            {Calendar.strftime(entry.inserted_at, "%Y-%m-%d %H:%M")}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</main>

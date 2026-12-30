@@ -13,7 +13,8 @@ defmodule Runners.Application do
       {Ecto.Migrator, repos: Application.fetch_env!(:runners, :ecto_repos)},
       {DNSCluster, query: Application.get_env(:runners, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Runners.PubSub},
-      {Task.Supervisor, name: Runners.TaskSupervisor}
+      {Task.Supervisor, name: Runners.TaskSupervisor},
+      Runners.Waitlist.RateLimit
     ]
 
     children = children ++ redis_child() ++ [RunnersWeb.Endpoint] ++ schedule_child()

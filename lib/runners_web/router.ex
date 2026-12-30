@@ -9,6 +9,25 @@ defmodule RunnersWeb.Router do
     plug RunnersWeb.AuthPipeline
   end
 
+  pipeline :browser do
+    plug :accepts, ["html"]
+    plug :fetch_session
+    plug :fetch_live_flash
+    plug :put_root_layout, html: {RunnersWeb.Layouts, :root}
+    plug :protect_from_forgery
+    plug :put_secure_browser_headers
+    plug RunnersWeb.Plugs.WaitlistRateLimit
+  end
+
+  pipeline :waitlist_admin do
+    plug :accepts, ["html", "csv"]
+    plug :fetch_session
+    plug :put_root_layout, html: {RunnersWeb.Layouts, :root}
+    plug :protect_from_forgery
+    plug :put_secure_browser_headers
+    plug RunnersWeb.Plugs.WaitlistAdminAuth
+  end
+
   scope "/api", RunnersWeb do
     pipe_through :api
 
@@ -16,6 +35,19 @@ defmodule RunnersWeb.Router do
     post "/auth/register", AuthController, :register
     post "/auth/login", AuthController, :login
     get "/share/:token", SafetyController, :shared
+  end
+
+  scope "/", RunnersWeb do
+    pipe_through :browser
+
+    live "/", LandingLive
+  end
+
+  scope "/admin", RunnersWeb do
+    pipe_through :waitlist_admin
+
+    get "/waitlist", WaitlistAdminController, :index
+    get "/waitlist.csv", WaitlistAdminController, :export
   end
 
   scope "/", RunnersWeb do
